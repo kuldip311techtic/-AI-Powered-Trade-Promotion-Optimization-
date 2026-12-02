@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import logging
 from functools import lru_cache
 from pathlib import Path
@@ -37,28 +38,27 @@ class Settings(BaseSettings):
     app_env: Literal["local", "staging", "production"] = "local"
     database_url: str = ""
     # Comma-separated or JSON list in .env, e.g. CORS_ORIGINS=http://host:9697
-    cors_origins: list[str] = [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:9697",
-        "http://127.0.0.1:9697",
-    ]
+    # Stored as str so dotenv does not require JSON; use cors_origin_list for FastAPI.
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:9697,http://127.0.0.1:9697"
+    )
     anthropic_api_key: str = ""
     openai_api_key: str = ""
     llm_provider: str = ""  # anthropic | openai; empty = llm.provider from config/default.yaml
     llm_model: str = ""  # empty = the provider's model from config/default.yaml
 
-    @field_validator("cors_origins", mode="before")
-    @classmethod
-    def _split_cors_origins(cls, value: Any) -> list[str] | Any:
-        if isinstance(value, str):
-            text = value.strip()
-            if not text:
-                return []
-            if text.startswith("["):
-                return value  # JSON array — let pydantic parse it
-            return [part.strip() for part in text.split(",") if part.strip()]
-        return value
+    @property
+    def cors_origin_list(self) -> list[str]:
+        text = self.cors_origins.strip()
+        if not text:
+            return []
+        if text.startswith("["):
+            parsed = json.loads(text)
+            if not isinstance(parsed, list):
+                raise ValueError("CORS_ORIGINS JSON value must be a list of strings")
+            return [str(item).strip() for item in parsed if str(item).strip()]
+        return [part.strip() for part in text.split(",") if part.strip()]
 
     @model_validator(mode="after")
     def _check_database_url(self) -> Settings:
