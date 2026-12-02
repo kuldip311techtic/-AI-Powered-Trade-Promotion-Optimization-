@@ -47,7 +47,8 @@ test("5-step demo path on the messy workbook", async ({ page }) => {
     // nothing is computed until Run analysis
     await page.getByRole("button", { name: /run analysis/i }).click();
     // the UI shows a progress state, then opens the Overview by itself when the run completes
-    await expect(page.getByTestId("kpis")).toBeVisible();
+    await expect(page.getByTestId("run-progress")).toBeVisible();
+    await expect(page.getByTestId("kpis")).toBeVisible({ timeout: 90_000 });
     runHref = new URL(page.url()).hash; // #/runs/<id>
   });
 

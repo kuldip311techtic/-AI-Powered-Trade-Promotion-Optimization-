@@ -31,19 +31,19 @@ const ACCESSORS: Record<SortKey, (r: ScorecardRow) => number | string> = {
 
 // width in px; the product column takes whatever is left
 const COLUMNS: { key: SortKey; label: string; num?: boolean; w?: number }[] = [
-  { key: "event_code", label: "Event", w: 92 },
+  { key: "event_code", label: "Event", w: 112 },
   { key: "product", label: "Product" },
-  { key: "retailer", label: "Retailer", w: 86 },
-  { key: "tactic", label: "Tactic", w: 112 },
-  { key: "depth", label: "Depth", num: true, w: 58 },
-  { key: "start_date", label: "Dates", w: 108 },
-  { key: "lift", label: "Lift", num: true, w: 64 },
-  { key: "gross", label: "Gross units", num: true, w: 84 },
-  { key: "net", label: "Net units", num: true, w: 76 },
-  { key: "spend", label: "Trade spend", num: true, w: 94 },
-  { key: "margin", label: "Incr. margin", num: true, w: 94 },
-  { key: "roi", label: "ROI", num: true, w: 70 },
-  { key: "verdict", label: "Verdict", w: 108 },
+  { key: "retailer", label: "Retailer", w: 84 },
+  { key: "tactic", label: "Tactic", w: 114 },
+  { key: "depth", label: "Depth", num: true, w: 56 },
+  { key: "start_date", label: "Dates", w: 112 },
+  { key: "lift", label: "Lift", num: true, w: 62 },
+  { key: "gross", label: "Gross units", num: true, w: 78 },
+  { key: "net", label: "Net units", num: true, w: 70 },
+  { key: "spend", label: "Trade spend", num: true, w: 88 },
+  { key: "margin", label: "Incr. margin", num: true, w: 90 },
+  { key: "roi", label: "ROI", num: true, w: 66 },
+  { key: "verdict", label: "Verdict", w: 106 },
 ];
 
 function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
