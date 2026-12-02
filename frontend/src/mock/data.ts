@@ -309,6 +309,10 @@ const P_LOSER = reg("portfolio:loser_share", "Share of events that lost money", 
 
 const verdictCounts: Record<Verdict, number> = { Strong: 0, Profitable: 0, Loser: 0 };
 EVENTS.forEach((e) => (verdictCounts[e.verdict] += 1));
+// facts behind the verdict counts (same ids as the backend: portfolio:n_strong / n_profitable / n_loser)
+(["Strong", "Profitable", "Loser"] as Verdict[]).forEach((v) =>
+  reg(`portfolio:n_${v.toLowerCase()}`, `${v} events`, verdictCounts[v], "count", `Count of events with verdict ${v}`, [], [`${verdictCounts[v]} of ${EVENTS.length} events have verdict ${v}`]),
+);
 
 // ---------- tactic response ----------
 const cellMap = new Map<string, Evt[]>();
@@ -323,6 +327,8 @@ export const TACTIC_CELLS: TacticCell[] = [...cellMap.entries()].map(([k, evs]) 
   const avgLift = r1(mean(lifts));
   const avgRoi = r3(mean(rois));
   const base = `tactic:${sub}:${tactic}:${band}`;
+  reg(`${base}:n_events`, `Events: ${sub} ${tactic} ${band}`, evs.length, "count", "Count of events in this subcategory x tactic x depth band", [],
+    [`${evs.length} event${evs.length === 1 ? "" : "s"}${evs.length < 2 ? " - low evidence" : ""}`]);
   const avg_lift_pct = reg(`${base}:lift`, "Average lift", avgLift, "pct", "Average lift = mean of event lift % in this subcategory x tactic x depth band",
     evs.map((e) => fin(`${e.code} lift`, em(e).lift)), [...evs.map((e) => `${e.code}: ${fmtPct(e.lift)}`), `Average = ${fmtPct(avgLift)} over ${evs.length} event${evs.length === 1 ? "" : "s"}`]);
   const avg_roi = reg(`${base}:roi`, "Average ROI", avgRoi, "ratio", "Average ROI = mean of event ROI in this subcategory x tactic x depth band",
@@ -540,6 +546,7 @@ export const SHORTLIST: ShortlistRow[] = [...shortMap.entries()]
     const lo = Math.min(...evs.map((e) => e.roi));
     const hi = Math.max(...evs.map((e) => e.roi));
     const inputs = evs.map((e) => fin(`${e.code} ROI`, em(e).roi));
+    reg(`short:${rank}:n_events`, "Events in combination", evs.length, "count", "Count of events in this SKU x retailer x tactic x depth band", [], [`${evs.length} event(s)`]);
     return {
       rank, sku, retailer, tactic, depth_band, n_events: evs.length,
       avg_roi: reg(`short:${rank}:avg_roi`, "Average ROI", avg, "ratio", "Average ROI = mean of event ROI for this SKU x retailer x tactic x depth band", inputs,

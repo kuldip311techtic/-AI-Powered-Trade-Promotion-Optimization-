@@ -7,7 +7,7 @@ import type {
 import { ApiError } from "./errors";
 import * as mock from "./mock/handlers";
 
-const BASE_URL: string = String(import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
+const BASE_URL: string = String(import.meta.env.VITE_API_URL ?? "http://localhost:8001").replace(/\/+$/, "");
 
 export { ApiError } from "./errors";
 

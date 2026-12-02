@@ -40,7 +40,7 @@ def test_only_llm_module_imports_the_sdk():
     for p in py_files(APP):
         if p.name == "llm.py":
             continue
-        assert not re.search(r"^\s*(from|import)\s+anthropic\b", p.read_text(), re.M), p
+        assert not re.search(r"^\s*(from|import)\s+(anthropic|openai)\b", p.read_text(), re.M), p
 
 
 def test_no_secrets_committed():

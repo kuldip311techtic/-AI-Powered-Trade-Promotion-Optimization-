@@ -25,4 +25,4 @@ eval/hand_check_compared.xlsx
 # Client scope documents and real samples (often under NDA). Remove these lines only with approval.
 poc/source/*
 !poc/source/.gitkeep
-data/real/
+data/

@@ -114,7 +114,7 @@ that is Build now or Stub.
 
 ## Techtic POC starter rules (this repo was cloned from `poc-starter`; these apply on top of the rules above)
 Stack: Python 3.10+, FastAPI, SQLAlchemy 2, PostgreSQL (SQLite for tests) in `backend/`; React + TypeScript + Vite in
-`frontend/`; Anthropic API via the `anthropic` SDK (model name from config, never hard-coded). PostgreSQL is installed
+`frontend/`; LLM via `backend/app/llm.py` only: OpenAI (`openai` SDK) or Anthropic (`anthropic` SDK), chosen by `llm.provider` in config / `LLM_PROVIDER` in `.env`; model names come from config, never hard-coded. PostgreSQL is installed
 locally: no Docker. Connection comes from `DATABASE_URL` in `.env` (`postgresql+psycopg://...`).
 - Use the `poc-builder` skill's six steps and three checkpoints; every step writes a file in `poc/`
   (`poc_brief.md`, `data_spec.md`, `blockers.md`, `eval_report.md`, `demo_script.md`).

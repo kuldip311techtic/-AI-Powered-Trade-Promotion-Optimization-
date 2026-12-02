@@ -5,7 +5,7 @@ from sqlalchemy import inspect
 
 from app import config as cfgmod
 from app.db import tenant as T
-from app.db.models import AppUser, LLMCall, Product, Tenant, TenantConfig
+from app.db.models import AppUser, Dataset, LLMCall, Product, Tenant, TenantConfig
 from app.db.session import get_engine
 from app.llm import LLMClient, LLMInvalidJSON, LLMResponse, LLMUnavailable
 
@@ -44,6 +44,8 @@ def test_one_seeded_tenant_and_demo_user(db):
 
 
 def test_tenant_helper_isolates_tenants(db):
+    db.add(Dataset(id="d", tenant_id=T.DEMO_TENANT_ID, name="d"))  # Postgres enforces the FK
+    db.flush()
     db.add_all(
         [
             Product(tenant_id=T.DEMO_TENANT_ID, dataset_id="d", sku="A"),

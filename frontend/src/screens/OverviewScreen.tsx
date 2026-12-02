@@ -1,9 +1,10 @@
 import { api } from "../api";
 import { ActionChip, ConfidenceBadge, GroundingBadge, RuleChip, SourceBadge, StatusBadge, VerdictChip } from "../components/Badges";
 import { TacticChart } from "../components/charts/TacticChart";
-import { FactChip, Num } from "../components/MathPanel";
+import { FactChip, FactNum, Num } from "../components/MathPanel";
 import { AsyncBoundary, EmptyState, Skeleton, SkeletonTiles } from "../components/States";
-import { fmtDateTime, fmtDuration, fmtInt } from "../lib/format";
+import { tacticEventsFact, verdictCountFact } from "../lib/factIds";
+import { fmtDateTime, fmtDuration } from "../lib/format";
 import { Link, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
 import type { ExecutiveSummary, Metric, ScorecardRow, Verdict } from "../types";
@@ -52,7 +53,7 @@ function EventList({ rows, runId }: { rows: ScorecardRow[]; runId: string }) {
               {r.event_code}
             </Link>{" "}
             <span className="muted">
-              {r.product_name} &middot; {r.retailer} &middot; {r.tactic} {r.depth.value.toFixed(1)}%
+              {r.product_name} &middot; {r.retailer} &middot; {r.tactic} <Num metric={r.depth} />
             </span>
           </div>
           <div className="el-side">
@@ -87,7 +88,8 @@ export function OverviewScreen({ runId }: { runId: string }) {
         {(o) => (
           <>
             <p className="muted run-line">
-              {o.run.dataset_name} &middot; <StatusBadge status={o.run.status} /> &middot; {fmtDateTime(o.run.created_at)} &middot; engine {o.run.engine_version} &middot; {fmtDuration(o.run.duration_s)}
+              {o.run.dataset_name} &middot; <StatusBadge status={o.run.status} /> &middot; {fmtDateTime(o.run.created_at)} &middot; engine {o.run.engine_version} &middot;{" "}
+              <span title="Run bookkeeping, not an analysis result">{fmtDuration(o.run.duration_s)}</span>
             </p>
             <div className="tiles" data-testid="kpis">
               <Tile metric={o.headline.trade_spend} hint="Total trade spend" />
@@ -99,13 +101,18 @@ export function OverviewScreen({ runId }: { runId: string }) {
               <h2 id="verd-h">Verdicts</h2>
               <div className="verdict-row">
                 {(["Strong", "Profitable", "Loser"] as Verdict[]).map((v) => (
-                  <Link key={v} to={paths.scorecard(runId, `verdict=${v}`)} className="verdict-count" title={`Show ${v} events in the scorecard`}>
-                    <span className="vc-n">{fmtInt(o.verdict_counts[v] ?? 0)}</span>
+                  <div key={v} className="verdict-count" data-testid={`verdict-${v}`}>
+                    <span className="vc-n">
+                      <FactNum factId={verdictCountFact(v)} label={`${v} events`} value={o.verdict_counts[v] ?? 0} unit="count" />
+                    </span>
                     <VerdictChip verdict={v} />
-                  </Link>
+                    <Link to={paths.scorecard(runId, `verdict=${v}`)} className="small" title={`Show ${v} events in the scorecard`}>
+                      View events &rarr;
+                    </Link>
+                  </div>
                 ))}
               </div>
-              <p className="muted small">Strong: ROI 50% or more. Profitable: 0% to 50%. Loser: below 0%. Click a count to see those events.</p>
+              <p className="muted small">Strong: ROI 50% or more. Profitable: 0% to 50%. Loser: below 0%. Click a count for the math, or "View events" to see those events in the scorecard.</p>
             </section>
             {o.executive_summary ? (
               <ExecSummaryCard summary={o.executive_summary} />
@@ -170,7 +177,7 @@ export function OverviewScreen({ runId }: { runId: string }) {
                           <td>{c.subcategory}</td>
                           <td>{c.tactic}</td>
                           <td>{c.depth_band}</td>
-                          <td className="r">{c.n_events}</td>
+                          <td className="r"><FactNum factId={tacticEventsFact(c)} label={`Events: ${c.subcategory} ${c.tactic} ${c.depth_band}`} value={c.n_events} unit="count" /></td>
                           <td className="r"><Num metric={c.avg_lift_pct} /></td>
                           <td className="r"><Num metric={c.avg_roi} /></td>
                           <td>{c.low_evidence ? <span className="chip low-ev">Low evidence</span> : "OK"}</td>

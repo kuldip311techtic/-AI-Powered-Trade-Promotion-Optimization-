@@ -31,7 +31,7 @@ Use `data/demo/messy_workbook.xlsx` (6 SKUs x 2 retailers x 104 weeks, one workb
 6. If asked about method: the baseline is a log-linear regression fit on clean weeks only (not promo, not the 2 weeks after, not stock-outs). The badge on the event says which method was used for this series.
 
 ## 4. Recommendations: Stop, Change tactic, shortlist (1 min)
-1. **Recommendations** screen. Say: "The rules choose the actions. The language model never adds or changes an action, it only explains in plain English and may only cite numbers that exist as facts. A checker verifies every sentence; if a card fails twice it falls back to a fixed template." (Today this runs in template mode: no API key is configured, so the text is the template text. Live mode is the same screen with a model-written explanation.)
+1. **Recommendations** screen. Say: "The rules choose the actions. The language model never adds or changes an action, it only explains in plain English and may only cite numbers that exist as facts. A checker verifies every sentence; if a card fails twice it falls back to a fixed template." (With `OPENAI_API_KEY` set, the cards are model-written; each card shows whether its text came from the model or the template. Without a key the same screen shows template text. Check the screen before the demo: if a card fell back to template it says so.)
 2. Open the **Stop** card (R1): "Stop Feature on SS5061 at Grocery B" (High confidence, about $2,003 of annual trade spend at stake, last 3 events returned a combined ROI of -68.0%).
 3. Open the **Change tactic** card (R3): "Switch Granola Bars at Mass A from Feature to TPR" (Medium confidence, about $1,355 of annual spend, Feature trails by 50.0%).
 4. Point out the confidence badges and the "low evidence" caveat on Low-confidence cards.
@@ -43,7 +43,7 @@ Use `data/demo/messy_workbook.xlsx` (6 SKUs x 2 retailers x 104 weeks, one workb
 ---
 
 ## What we measured on synthetic data (be upfront)
-Show `poc/eval_report.md`. Headline: lift, ROI sign, tactic ranking and grounding meet their targets on synthetic data; two targets (ROI sign, cannibalization recall) are limited by noise in the data itself, and we show the ceiling next to the score. The score table is on synthetic data only; it says nothing about your data until we run it.
+Show `poc/eval_report.md`. Headline: lift, ROI sign, tactic ranking and grounding meet their targets on synthetic data; two targets (ROI sign at 85.5% against 90%, cannibalization recall at 64.8% against 80%) are missed, and we say so and show what limits them. The score table is on synthetic data only; it says nothing about your data until we run it.
 
 ## The ask
 "Everything you just saw ran on data we generated, which is why the answers can be checked. The next step is to run the same pipeline on **your real dataset**: 2 years of weekly sales by SKU and retailer, your promotion calendar with tactic, dates, discount per unit and fixed fees, and the product list with list price and unit cost. Can we get an extract (a few hundred MB at most), and one revenue manager for an hour to judge the recommendation cards, so we can score usefulness against a real expert?"

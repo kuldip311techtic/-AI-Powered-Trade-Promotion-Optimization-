@@ -17,7 +17,7 @@ setup: env
 # Postgres must already be running; make does not start any database.
 dev:
 	@trap 'kill 0' INT TERM EXIT; \
-	(cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000) & \
+	(cd backend && .venv/bin/uvicorn app.main:app --reload --port 8001) & \
 	(cd frontend && npm run dev) & \
 	wait
 

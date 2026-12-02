@@ -4,7 +4,7 @@ Speed is measured through the real HTTP API (upload -> validate -> Run analysis 
 recommendations), in-process with FastAPI's TestClient, on a ~10k-row dataset built by cloning one retailer
 of data/test (so every row is a real, well-formed row; nothing is invented).
 
-Cost: with no ANTHROPIC_API_KEY the app runs in template mode and a run costs $0.00. To size the cost of a
+Cost: with no LLM API key the app runs in template mode and a run costs $0.00. To size the cost of a
 LIVE run without a key we replay the run with a stand-in transport that sees the REAL prompt the app builds
 and returns the template narrative; tokens are ESTIMATED (characters / 4) and priced with config
 llm.pricing_usd_per_mtok (a placeholder).
@@ -27,11 +27,11 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.config import default_config  # noqa: E402
 from app.db import tenant as T  # noqa: E402
 from app.db.models import LLMCall  # noqa: E402
 from app.db.session import SessionLocal, init_db, reset_engine  # noqa: E402
 from app.llm import LLMResponse  # noqa: E402
+from app.llm import provider as llm_provider  # noqa: E402
 from app.services import analysis as analysis_svc  # noqa: E402
 from app.services import ingestion as ingestion_svc  # noqa: E402
 from app.storage import LocalDiskStorage  # noqa: E402
@@ -141,7 +141,8 @@ def measure(split: str = "test") -> dict:
             out["live_llm_estimate"] = {
                 "basis": "ESTIMATE: tokens = characters / 4 of the real prompt and of a template-length "
                 "answer; pricing is config llm.pricing_usd_per_mtok (placeholder)",
-                "model": default_config()["llm"]["model"],
+                "model": calls[0].model if calls else None,
+                "provider": llm_provider(),
                 "calls": len(calls),
                 "input_tokens": sum(c.prompt_tokens for c in calls),
                 "output_tokens": sum(c.completion_tokens for c in calls),
@@ -152,7 +153,7 @@ def measure(split: str = "test") -> dict:
         finally:
             session.close()
     out["note"] = (
-        "Template mode (no ANTHROPIC_API_KEY): LLM cost per run is $0.00. "
+        "Template mode (no LLM API key): LLM cost per run is $0.00. "
         "Live-mode cost is an estimate until a key is available."
         if out["llm_cost_usd_template_mode"] == 0
         else ""

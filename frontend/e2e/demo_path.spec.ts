@@ -66,6 +66,23 @@ test("5-step demo path on the messy workbook", async ({ page }) => {
     await expect(page.getByTestId("math-body")).toContainText("Formula");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("math-panel")).toBeHidden();
+    // verdict counts, tactic-cell event counts and winner/loser depth are clickable numbers too
+    await page.getByTestId("verdict-Loser").locator("[data-fact-id='portfolio:n_loser']").click();
+    await expect(page.getByTestId("math-panel")).toBeVisible();
+    await expect(page.getByTestId("math-body")).toContainText("Fact id: portfolio:n_loser");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("math-panel")).toBeHidden();
+    await page.getByText("Table view of the chart").click();
+    await page.locator("details.table-view [data-fact-id$=':n_events']").first().click();
+    await expect(page.getByTestId("math-panel")).toBeVisible();
+    await expect(page.getByTestId("math-body")).toContainText("Formula");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("math-panel")).toBeHidden();
+    await page.getByTestId("winners").locator("[data-fact-id$=':depth']").first().click();
+    await expect(page.getByTestId("math-panel")).toBeVisible();
+    await expect(page.getByTestId("math-body")).toContainText("Formula");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("math-panel")).toBeHidden();
   });
 
   await test.step("3. Loser BOGO event: waterfall and show-the-math", async () => {
@@ -107,6 +124,12 @@ test("5-step demo path on the messy workbook", async ({ page }) => {
     expect(await page.getByTestId("shortlist").locator("tbody tr").count()).toBeLessThanOrEqual(5);
     expect(await page.getByTestId("shortlist").locator("tbody tr").count()).toBeGreaterThan(0);
     await expect(page.getByTestId("shortlist")).toContainText("%");
+    // the shortlist event count opens its math
+    await page.getByTestId("shortlist").locator("[data-fact-id^='short:'][data-fact-id$=':n_events']").first().click();
+    await expect(page.getByTestId("math-panel")).toBeVisible();
+    await expect(page.getByTestId("math-body")).toContainText("Formula");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("math-panel")).toBeHidden();
   });
 
   await test.step("5. Past runs", async () => {

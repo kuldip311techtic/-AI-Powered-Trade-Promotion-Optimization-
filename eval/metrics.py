@@ -268,7 +268,7 @@ def score_s6(
         "llm_cost_usd": round(cost_usd, 6),
         "failures": detail[:5],
         "status": "FAIL" if v is None else ("PASS" if v == 1.0 and unsupported == 0 else "FAIL"),
-        "note": "template mode: no ANTHROPIC_API_KEY, so S6 verifies the template text only "
+        "note": "template mode: no LLM API key, so S6 verifies the template text only "
         "(LLM grounding not exercised)"
         if mode == "template"
         else None,

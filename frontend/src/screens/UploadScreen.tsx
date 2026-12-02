@@ -264,7 +264,7 @@ function ValidationReport({ issues }: { issues: Issue[] }) {
     <section className="card" aria-labelledby="val-h">
       <h2 id="val-h">3. Validation report</h2>
       {issues.length === 0 ? (
-        <EmptyState title="No validation issues found">Every row passed checks V1 to V12. Nothing was fixed, flagged or excluded.</EmptyState>
+        <EmptyState title="No validation issues found">Every row passed checks V1 to V13. Nothing was fixed, flagged or excluded.</EmptyState>
       ) : (
         SEVERITIES.map((sev) => {
           const list = issues.filter((i) => i.severity === sev);

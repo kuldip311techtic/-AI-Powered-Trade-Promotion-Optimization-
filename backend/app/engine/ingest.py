@@ -4,7 +4,10 @@ Issue codes (definitions in poc/poc_brief.md):
  V1 duplicate row · V2 bad/blank date (excluded) or date off the week-ending day (snapped) · V3 unknown SKU
  V4 negative/non-numeric units · V5 missing/zero/outlier price · V6 stockout window · V7 missing week
  V8 promo end before start · V9 overlapping promos · V10 invalid discount · V11 unmapped tactic
- V12 invalid product margin inputs
+ V12 invalid product margin inputs · V13 promotion the engine cannot analyse (kept in the data, skipped by M2)
+
+Non-finite numbers (inf, -inf, nan) are never valid: units -> V4, avg_price -> V5, discount_per_unit and
+fixed_fee -> V10 (an unusable fee makes the trade spend unusable), list_price / unit_cogs -> V12.
 
 Rule 8: input rows = loaded + excluded, per file. Nothing is dropped without an issue row.
 """
@@ -12,6 +15,7 @@ Rule 8: input rows = loaded + excluded, per file. Nothing is dropped without an 
 from __future__ import annotations
 
 import io
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -46,7 +50,6 @@ class IngestResult:
 
 
 # --------------------------------------------------------------------------- reading + mapping
-SIM_THRESHOLD = 0.78
 SEVERITY_BY_HANDLING = {
     "exclude_row": "error",
     "auto_fix_snap_date": "warning",
@@ -54,14 +57,17 @@ SEVERITY_BY_HANDLING = {
     "flag_null_price": "warning",
     "map_to_other_flag": "warning",
     "flag_only": "warning",
+    "skip_event": "warning",
 }
 FIX_TEXT = {
-    "exclude_row": "Row excluded and counted in the reconciliation",
+    "exclude_row": "Row excluded and counted in the reconciliation "
+    "(a non-finite number such as inf or nan counts as invalid)",
     "auto_fix_snap_date": "Date snapped to the week-ending day",
     "auto_fix_swap": "Start and end dates swapped",
     "flag_null_price": "Price ignored; row kept and flagged",
     "map_to_other_flag": "Treated as tactic Other; row kept and flagged",
     "flag_only": "Flagged; no data changed",
+    "skip_event": "Event kept in the data but skipped by the analysis (no lift, ROI or recommendations)",
 }
 
 
@@ -122,7 +128,7 @@ def suggest_mapping(
             if c not in used:
                 cand.append((max(SequenceMatcher(None, norm[c], n).ratio() for n in names), canon, c))
     for score, canon, c in sorted(cand, reverse=True):
-        if score >= SIM_THRESHOLD:
+        if score >= cfg["ingestion"]["mapping"]["min_similarity"]:
             take(canon, c, round(score, 2), "similarity")
     return [
         {
@@ -144,6 +150,19 @@ def _matched_required(entries: list[dict]) -> int:
     return sum(1 for e in entries if e["required"] and e["source_column"])
 
 
+def _promote_header(raw: pd.DataFrame) -> pd.DataFrame:
+    """Use the first row as the header ourselves (pandas would silently rename a repeated name to 'x.1',
+    which hides a duplicated column). A blank header cell becomes 'Unnamed: i', as pandas does."""
+    if raw.empty:
+        return pd.DataFrame()
+    names = [
+        "" if (h is None or (isinstance(h, float) and np.isnan(h))) else str(h).strip() for h in raw.iloc[0]
+    ]
+    df = raw.iloc[1:].reset_index(drop=True)
+    df.columns = [h if h else f"Unnamed: {i}" for i, h in enumerate(names)]
+    return df
+
+
 def _read_candidates(named_files: list[tuple[str, bytes]], cfg: dict) -> list[tuple[str, pd.DataFrame]]:
     max_bytes = cfg["ingestion"]["max_upload_mb"] * 1024 * 1024
     if sum(len(b) for _, b in named_files) > max_bytes:
@@ -153,10 +172,13 @@ def _read_candidates(named_files: list[tuple[str, bytes]], cfg: dict) -> list[tu
         low = fname.lower()
         try:
             if low.endswith((".xlsx", ".xlsm")):
-                sheets = pd.read_excel(io.BytesIO(data), sheet_name=None, dtype=object, engine="openpyxl")
-                candidates += [(f"{fname}:{sn}", df) for sn, df in sheets.items()]
+                sheets = pd.read_excel(
+                    io.BytesIO(data), sheet_name=None, dtype=object, engine="openpyxl", header=None
+                )
+                candidates += [(f"{fname}:{sn}", _promote_header(df)) for sn, df in sheets.items()]
             elif low.endswith(".csv"):
-                candidates.append((fname, pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False)))
+                raw = pd.read_csv(io.BytesIO(data), dtype=str, keep_default_na=False, header=None)
+                candidates.append((fname, _promote_header(raw)))
             else:
                 raise IngestError(f"unsupported file type: {fname} (use .csv or .xlsx)")
         except IngestError:
@@ -166,6 +188,20 @@ def _read_candidates(named_files: list[tuple[str, bytes]], cfg: dict) -> list[tu
     return candidates
 
 
+def _check_table_shape(label: str, kind: str, df: pd.DataFrame) -> None:
+    """Reject a matched table that repeats a column name or has no data rows."""
+    seen: dict[str, str] = {}
+    for c in df.columns:
+        key = _norm_header(c)
+        if key in seen:
+            raise IngestError(
+                f"{label} has a duplicated column name '{seen[key]}' ('{c}'); rename or remove one of them"
+            )
+        seen[key] = str(c)
+    if len(df) == 0:
+        raise IngestError(f"{label} has a header but no data rows ({kind} table)")
+
+
 def read_tables_with_mapping(
     named_files: list[tuple[str, bytes]], cfg: dict, saved: dict | None = None, overrides: dict | None = None
 ) -> tuple[dict[str, pd.DataFrame], dict]:
@@ -173,6 +209,7 @@ def read_tables_with_mapping(
     Returns ({kind: dataframe with canonical columns}, {kind: {entries, unmapped, complete, source}})."""
     candidates = _read_candidates(named_files, cfg)
     scored = []
+    sheet_bonus = cfg["ingestion"]["mapping"]["sheet_bonus"]
     for label, df in candidates:
         hint = _norm_header(label)
         for kind in KINDS:
@@ -182,7 +219,8 @@ def read_tables_with_mapping(
                 sc = sum(1 for c, src in ov.items() if src in map(str, df.columns))
             else:
                 sc = _matched_required(entries)
-            bonus = 0.5 if any(a in hint for a in [kind, *cfg["ingestion"]["sheet_aliases"][kind]]) else 0.0
+            hinted = any(a in hint for a in [kind, *cfg["ingestion"]["sheet_aliases"][kind]])
+            bonus = sheet_bonus if hinted else 0.0
             scored.append((sc + bonus, sc, label, kind, df, entries))
     found, used = {}, set()
     for _total, sc, label, kind, df, entries in sorted(scored, key=lambda t: -t[0]):
@@ -199,6 +237,8 @@ def read_tables_with_mapping(
             + ". Expected sales, promotions and products with the "
             "required columns: " + "; ".join(f"{k}: {', '.join(REQUIRED[k])}" for k in missing)
         )
+    for kind, (label, df, _entries) in found.items():
+        _check_table_shape(label, kind, df)
     tables, info = {}, {}
     for kind, (label, df, entries) in found.items():
         src_to_canon = {e["source_column"]: e["canonical"] for e in entries if e["source_column"]}
@@ -243,10 +283,16 @@ def parse_date(v) -> date | None:
 
 
 def _num(v) -> float:
+    """Parse a number; anything unparseable or non-finite (inf, -inf, nan) comes back as nan = invalid."""
     try:
-        return float(str(v).strip().replace(",", "").replace("$", ""))
+        x = float(str(v).strip().replace(",", "").replace("$", ""))
     except (TypeError, ValueError):
         return float("nan")
+    return x if math.isfinite(x) else float("nan")
+
+
+def _is_blank(v) -> bool:
+    return v is None or (isinstance(v, float) and v != v) or str(v).strip() == ""
 
 
 def _loc(**kw) -> str:
@@ -544,7 +590,10 @@ def _clean_promotions(raw: pd.DataFrame, skus: set[str], sales: pd.DataFrame, cf
     df["retailer"] = df["retailer"].astype(str).str.strip()
     if "fixed_fee" not in df:
         df["fixed_fee"] = 0.0
-    df["fixed_fee"] = df["fixed_fee"].map(_num).fillna(0.0)
+    fee_blank = df["fixed_fee"].map(_is_blank)
+    df["fixed_fee"] = df["fixed_fee"].map(_num)
+    df["_fee_bad"] = ~fee_blank & df["fixed_fee"].isna()  # present but not a finite number -> V10
+    df["fixed_fee"] = df["fixed_fee"].fillna(0.0)  # a blank fee means no fee
     df["discount_per_unit"] = df["discount_per_unit"].map(_num)
     df["tactic_raw"] = df["tactic"].astype(str).str.strip()
     df["start"] = df["start_date"].map(parse_date)
@@ -603,15 +652,16 @@ def _clean_promotions(raw: pd.DataFrame, skus: set[str], sales: pd.DataFrame, cf
             _flag(df, i, "V11")
         d = r["discount_per_unit"]
         ref_price = reg.get((r["sku"], r["retailer"]), np.nan)
-        if not (d > 0) or (ref_price == ref_price and d >= V["max_discount_share_of_price"] * ref_price):
-            _issue(
-                issues,
-                "V10",
-                "promotions",
-                _loc(event_code=code),
-                "discount_per_unit is not positive or is at/above the regular price",
-                "exclude_row",
-            )
+        bad_discount = not (d > 0) or (
+            ref_price == ref_price and d >= V["max_discount_share_of_price"] * ref_price
+        )
+        if bad_discount or r["_fee_bad"]:
+            why = []
+            if bad_discount:
+                why.append("discount_per_unit is not positive or is at/above the regular price")
+            if r["_fee_bad"]:
+                why.append("fixed_fee is not a finite number")
+            _issue(issues, "V10", "promotions", _loc(event_code=code), "; ".join(why), "exclude_row")
             keep[i] = False
     # V9: overlapping events for the same sku x retailer; keep the earlier start (ties: first in file)
     live = df[keep].copy()
@@ -631,7 +681,38 @@ def _clean_promotions(raw: pd.DataFrame, skus: set[str], sales: pd.DataFrame, cf
                 keep[i] = False
             else:
                 latest_end = r["end"] if latest_end is None else max(latest_end, r["end"])
-    return _flags_to_lists(df[keep].reset_index(drop=True)), n_in
+    return _flags_to_lists(df[keep].drop(columns="_fee_bad").reset_index(drop=True)), n_in
+
+
+def _flag_unanalysable_events(
+    promos: pd.DataFrame, sales: pd.DataFrame, cfg: dict, issues: list[dict]
+) -> None:
+    """V13: a kept promotion the M2 engine will skip (same conditions as run_engine's `skipped`).
+
+    The row stays loaded (row accounting is unchanged) but it is reported so it is never silently missing from
+    the scorecard.
+    """
+    weeks_by = {key: set(g) for key, g in sales.groupby(["sku", "retailer"])["we"]}
+    min_days = cfg["ingestion"]["week_alignment"]["min_days"]
+    for r in promos.itertuples():
+        pw = promo_weeks(r.start, r.end, cfg)
+        have = weeks_by.get((r.sku, r.retailer))
+        if not pw:
+            why = f"the event covers fewer than {min_days} days of every week, so it has no promo week"
+        elif have is None:
+            why = "there are no sales rows for this sku at this retailer"
+        elif not have & set(pw):
+            why = "there are no sales rows in the event's promo weeks"
+        else:
+            continue
+        _issue(
+            issues,
+            "V13",
+            "promotions",
+            _loc(event_code=r.event_code, sku=r.sku, retailer=r.retailer),
+            f"promotion skipped by the analysis: {why}",
+            "skip_event",
+        )
 
 
 # --------------------------------------------------------------------------- entry point
@@ -642,6 +723,7 @@ def validate_and_normalize(tables: dict[str, pd.DataFrame], cfg: dict) -> Ingest
     sales, n_sales = _clean_sales(tables["sales"], skus, cfg, issues)
     promos, n_promo = _clean_promotions(tables["promotions"], skus, sales, cfg, issues)
     sales = _flag_stockouts(sales, promos, cfg, issues)
+    _flag_unanalysable_events(promos, sales, cfg, issues)
     acc = {
         "products": {"input": n_prod, "loaded": len(products), "excluded": n_prod - len(products)},
         "sales": {"input": n_sales, "loaded": len(sales), "excluded": n_sales - len(sales)},

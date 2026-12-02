@@ -1,20 +1,46 @@
+import os
 import sys
 from pathlib import Path
 
 import pytest
+from sqlalchemy.engine import make_url
 
 ROOT = Path(__file__).resolve().parents[2]
 for p in (ROOT / "backend", ROOT):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
+from app.config import settings  # noqa: E402
+from app.db import models  # noqa: E402, F401  (register tables)
+from app.db.base import Base  # noqa: E402
 from app.db.session import SessionLocal, init_db, reset_engine  # noqa: E402
 from app.storage import LocalDiskStorage  # noqa: E402
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
+
+
+@pytest.fixture(autouse=True)
+def hermetic_llm_settings(monkeypatch):
+    """Tests never depend on the developer's .env: no provider override, no keys, no model override.
+
+    A test that needs a key or a provider sets it itself with monkeypatch.
+    """
+    for var in ("LLM_PROVIDER", "LLM_MODEL", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    for field in ("llm_provider", "llm_model", "openai_api_key", "anthropic_api_key"):
+        monkeypatch.setattr(settings, field, "")
 
 
 @pytest.fixture()
 def db(tmp_path):
-    reset_engine("sqlite://")
+    """In-memory SQLite, or the database in TEST_DATABASE_URL (Postgres) with every table dropped first."""
+    if TEST_DATABASE_URL:
+        name = make_url(TEST_DATABASE_URL).database or ""
+        assert "test" in name, f"refusing to wipe '{name}': the test database name must contain 'test'"
+        engine = reset_engine(TEST_DATABASE_URL)
+        Base.metadata.drop_all(engine)
+    else:
+        reset_engine("sqlite://")
     init_db()
     s = SessionLocal()
     yield s

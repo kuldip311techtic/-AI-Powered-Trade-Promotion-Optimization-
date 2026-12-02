@@ -4,6 +4,7 @@ sqlalchemy>=2
 psycopg[binary]
 pydantic-settings
 anthropic
+openai
 python-multipart
 httpx
 pytest

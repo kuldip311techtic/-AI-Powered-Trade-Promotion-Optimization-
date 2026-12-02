@@ -1,6 +1,6 @@
 # Deploying a POC
 
-- On the server set `APP_ENV=production`, `DATABASE_URL`, `ANTHROPIC_API_KEY` and any other secrets as
+- On the server set `APP_ENV=production`, `DATABASE_URL`, `LLM_PROVIDER`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, and any other secrets as
   environment variables (for example a systemd `EnvironmentFile` or the hosting panel). Never in git.
   With `APP_ENV` staging or production, the app refuses to start if `DATABASE_URL` is missing or SQLite.
 - The server database is created once by whoever owns the server. `make db-create` and `make db-reset` are

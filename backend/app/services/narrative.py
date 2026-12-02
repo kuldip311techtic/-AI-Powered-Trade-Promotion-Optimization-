@@ -124,9 +124,10 @@ def generate(
         notes.append(f"attempt {attempt + 1}: {len(errors)} grounding/structure error(s)")
         user = (
             base_user
-            + "\n\nYour previous answer failed these checks. "
-            "Fix every one and answer again with the full JSON:\n"
-            + "\n".join(f"- {e}" for e in errors[:25])
+            + "\n\n"
+            + cfg["llm"]["prompts"]["retry_prefix"].strip()
+            + "\n"
+            + "\n".join(f"- {e}" for e in errors[: cfg["llm"]["retry_max_errors"]])
         )
     # final assembly: keep each LLM card that passed, template for the rest
     cards = []

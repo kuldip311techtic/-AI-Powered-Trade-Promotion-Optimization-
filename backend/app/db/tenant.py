@@ -1,6 +1,7 @@
 """The ONE place queries are built. Every read/delete goes through here so tenant_id is always filtered.
 
-tests/backend/test_tenant_guard.py fails if select()/query()/delete() appear anywhere else in backend/app.
+backend/tests/test_architecture.py (test_every_query_goes_through_the_tenant_helper) fails if
+select()/query()/delete() appear anywhere else in backend/app.
 """
 
 from __future__ import annotations

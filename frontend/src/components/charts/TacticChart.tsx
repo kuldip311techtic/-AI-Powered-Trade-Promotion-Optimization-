@@ -31,7 +31,7 @@ function Tip({ active, payload, label }: { active?: boolean; payload?: { dataKey
           </div>
         );
       })}
-      <div className="muted small">Click a bar for the math</div>
+      <div className="muted small">Click a bar for the ROI math. Event counts: open the table view below.</div>
     </div>
   );
 }

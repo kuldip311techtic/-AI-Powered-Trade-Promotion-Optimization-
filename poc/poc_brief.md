@@ -46,7 +46,7 @@ Targets are proposals for the client to confirm. All scores are on `data/test` a
 
 ## Open questions for the client
 - Confirm the defaults table below (R2 frequency cap, annualisation, holiday list, depth basis, cannibalization confidence, week alignment).
-- Revised S3 and S5 targets: both are limited by noise in the data (see `poc/eval_report.md`).
+- S3 (ROI sign, engine 85.5%) and S5 (cannibalization, recall 64.8% at precision 73.3%) miss their targets on the synthetic test split. Should the targets be revised, or should the engine be improved first? See `poc/eval_report.md`.
 - Is the synthetic ROI mix (about 60% Loser) representative of their portfolio?
 - Real dataset: 2 years of weekly sales by SKU x retailer, promo calendar (tactic, dates, discount per unit, fixed fee), product list (list price, unit cost).
 
@@ -70,15 +70,15 @@ PostgreSQL (the starter default), connected through `DATABASE_URL` in `.env`; SQ
 | M2 event metrics, cannibalization, dip | stats: actual minus baseline, residual-noise band (cannibalization 0.5 sigma, dip 1.5 sigma) | transparent arithmetic with a "show the math" view | events with no usable baseline are listed as skipped, never dropped silently |
 | M2 tactic response | aggregation over subcategory x tactic x depth band | simple and explainable | "low evidence" flag when < 2 events |
 | M3 rules R1-R6 + shortlist | rules in `config/default.yaml`; priority = annual spend at stake x ROI gap | rules decide, so actions are auditable | none (a rule that finds nothing yields no card) |
-| M4 narrative | LLM (Claude via `backend/app/llm.py`) explains the rule candidates and facts only; deterministic grounding checker | plain English for a revenue manager without letting the model invent numbers | retry once with the error list, then the rule's template text per card; no API key = template mode |
-| Eval | seeded generator with truth files computed from generator parameters (not from the engine) + hand-check workbook with live Excel formulas | independent reference for every number | scores reported on detectable cases with the oracle ceiling shown |
+| M4 narrative | LLM (OpenAI or Claude, chosen in config, via `backend/app/llm.py`) explains the rule candidates and facts only; deterministic grounding checker | plain English for a revenue manager without letting the model invent numbers | retry once with the error list, then the rule's template text per card; no API key = template mode |
+| Eval | seeded generator with truth files computed from generator parameters (not from the engine) + hand-check workbook with live Excel formulas | independent reference for every number | scores reported as defined in CLAUDE.md, with the near-zero-ROI count and the 3%-of-gross S5 filter disclosed next to the score |
 
 No model training or fine-tuning is used.
 
 ## Flagged conflicts and risks
 1. **Spec PDF missing.** The 17 tables, 12 endpoints, P1-P5, M1-M6, V1-V12 and the synthetic priors are a reconstruction (see `docs/api_contract.md`, `backend/app/db/models.py`, `config/generator_priors.yaml`).
 2. **Few repeats per context.** 150-200 events over 72 SKU x retailer series and 6 tactics means R1/R2 (>= 2 events per SKU x retailer x tactic) fire rarely. The generator favours 2 preferred tactics per series (75% of events) so some repeats exist; confirm that is representative, or relax R1/R2 to subcategory level.
-3. **S3 and S5 targets are not reachable on this data.** An oracle with the true baseline and true victims scores 89.3% (dev) / 85.5% (test) on S3 and about 64% maximum S5 recall. The client should confirm revised targets.
+3. **S3 and S5 miss their targets on the synthetic data; whether they are reachable is not settled.** An earlier version of this brief claimed an oracle ceiling (89.3% dev / 85.5% test on S3, about 64% maximum S5 recall). The independent reviewer could not reproduce those figures and no script in the repo produces them, so the claim is withdrawn. The reviewer's own oracles give: S3 about 93% with the true baseline and true expected dip/cannibalization, and 89.2% (test) / 83.3% (dev) with the true baseline and the true victim set but dip and cannibalization estimated from noisy actuals. So S3 is 4 to 7 points under what a better baseline could reach, and 28 of 166 test events have |true ROI| < 0.10 (sign close to a coin flip). S5 is a recall-versus-precision trade-off: no confidence cut-off passes both targets on either split. The 0.5-sigma noise band also reports cannibalization on events with none (47 of the 55 test events with zero true cannibalization). The client should confirm the targets after this analysis.
 4. **Postgres is untested** on this machine (no credentials). `make test` and `make eval` run on SQLite with the same SQLAlchemy models.
 5. **"Never silently drop" vs "no raw rows to the LLM".** Compatible: dropped rows are reported in the validation screen, never sent to the LLM.
 6. **Truth is expected value, scoring is on noisy data.** S2/S3 can never reach exactly 100%; noise sigma 0.08-0.15 sets the floor.
@@ -109,6 +109,7 @@ Kept on purpose, because `CLAUDE.md` (the POC spec) requires them:
 - `backend/app/db/` is a package (`tenant.py` is the single tenant-filter helper required by spec rule 7), not a single `db.py`; models live in `backend/app/db/models.py`.
 - `backend/app/engine/` is pure (no FastAPI or database imports), a spec rule.
 - Truth is several files under `data/<split>/truth/` (spec rule 9: only `make eval` reads them), not one `data/ground_truth.json`.
-- `config/default.yaml` holds thresholds, rules and prompts (starter rule 4 allows `config/*.yaml`); `backend/app/config.py` holds environment settings (`DATABASE_URL`, `ANTHROPIC_API_KEY`, `LLM_MODEL`).
+- `config/default.yaml` holds thresholds, rules and prompts (starter rule 4 allows `config/*.yaml`); `backend/app/config.py` holds environment settings (`DATABASE_URL`, `LLM_PROVIDER`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `LLM_MODEL`).
 - The frontend keeps a mock-API switch (`VITE_USE_MOCKS=true`) for developing screens without a backend; the default is the real API.
+- The starter names the Anthropic API; this POC also supports OpenAI (selected in `.env`) on the owner's request. Both go through `backend/app/llm.py`, with per-provider model and placeholder pricing in `config/default.yaml`.
 - Playwright is used twice: the MCP server (`.mcp.json`) for interactive checks and `@playwright/test` (`make e2e`) for the demo-path regression test.

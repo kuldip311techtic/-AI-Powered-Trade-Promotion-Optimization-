@@ -115,7 +115,7 @@ def run_rules(
             ],
         )
         conf = confidence(int(n_events), cfg)
-        codes = list(evidence["event_code"])[:6]
+        codes = list(evidence["event_code"])[: R["max_evidence_facts"]]
         cands.append(
             {
                 "rule_id": rid,
@@ -164,7 +164,7 @@ def run_rules(
                 {"losing": len(losing), "of": len(last), "roi": mean_roi},
             )
         good = g[g["roi"] >= R["R2"]["roi_at_least"]]
-        recent = g[g["end"] >= pd.Timestamp(as_of) - pd.Timedelta(days=364)]
+        recent = g[g["end"] >= pd.Timestamp(as_of) - pd.Timedelta(days=R["frequency_window_days"])]
         if len(good) >= R["R2"]["min_events"] and len(recent) < R["frequency_cap_events_per_52_weeks"]:
             port = roi_of(ev)
             mean_roi = roi_of(good)
@@ -318,7 +318,8 @@ def run_rules(
         if dip_trig or close:
             spend = float(g["trade_spend"].sum())
             m_own = float(g["m_own"].iloc[0])
-            gap = max(dip * m_own / spend if spend > 0 else 0.0, 0.05)
+            min_gap = R["R6"]["min_roi_gap"]
+            gap = max(dip * m_own / spend if spend > 0 else 0.0, min_gap)
             extra = []
             if gross > 0:
                 extra.append(
@@ -343,8 +344,8 @@ def run_rules(
                 extra,
                 (
                     "ROI gap = margin lost to the post-promo dip / trade spend "
-                    "(minimum 0.05 when only the spacing rule fires)",
-                    f"max({usd(dip * m_own)} / {usd(spend)}, 0.05) = {pct(gap)}",
+                    f"(minimum {min_gap:g} when only the spacing rule fires)",
+                    f"max({usd(dip * m_own)} / {usd(spend)}, {min_gap:g}) = {pct(gap)}",
                 ),
                 {
                     "dip_share": dip / gross if gross else 0.0,

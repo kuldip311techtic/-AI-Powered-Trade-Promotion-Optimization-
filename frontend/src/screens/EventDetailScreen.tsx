@@ -81,6 +81,9 @@ function MathLoader({ runId, factId }: { runId: string; factId: string }) {
   return <FormulaBlock fact={state.data!} />;
 }
 
+/** The pair confidence has no fact id in the API yet; the units-lost number beside it opens the math for the pair. */
+const CONF_TITLE = "Pair confidence (0 to 1). No separate fact yet: open Units lost for the underlying math";
+
 function Detail({ e }: { e: EventDetail }) {
   const { open } = useMath();
   const m = e.metrics;
@@ -169,10 +172,10 @@ function Detail({ e }: { e: EventDetail }) {
                       </th>
                       <td className="r"><Num metric={p.cannibalized_units} /></td>
                       <td className="r">
-                        <span className="meter" role="img" aria-label={`Confidence ${p.confidence.toFixed(2)} out of 1`}>
+                        <span className="meter" title={CONF_TITLE} role="img" aria-label={`Confidence ${p.confidence.toFixed(2)} out of 1`}>
                           <span style={{ width: `${Math.round(p.confidence * 100)}%` }} />
                         </span>{" "}
-                        {p.confidence.toFixed(2)}
+                        <span title={CONF_TITLE}>{p.confidence.toFixed(2)}</span>
                       </td>
                     </tr>
                   ))}

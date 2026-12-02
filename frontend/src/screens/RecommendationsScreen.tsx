@@ -1,6 +1,7 @@
 import { api } from "../api";
 import { ActionChip, ConfidenceBadge, GroundingBadge, RuleChip, SourceBadge } from "../components/Badges";
-import { FactChip, Num } from "../components/MathPanel";
+import { FactChip, FactNum, Num } from "../components/MathPanel";
+import { shortlistEventsFact } from "../lib/factIds";
 import { AsyncBoundary, EmptyState, Skeleton } from "../components/States";
 import { Link, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
@@ -81,7 +82,7 @@ function Shortlist({ rows }: { rows: ShortlistRow[] }) {
               <td>{r.retailer}</td>
               <td>{r.tactic}</td>
               <td>{r.depth_band}</td>
-              <td className="r">{r.n_events}</td>
+              <td className="r"><FactNum factId={shortlistEventsFact(r.rank)} label="Events in combination" value={r.n_events} unit="count" /></td>
               <td className="r"><Num metric={r.avg_roi} /></td>
               <td className="r">
                 <Num metric={r.roi_min} /> <span className="muted">to</span> <Num metric={r.roi_max} />

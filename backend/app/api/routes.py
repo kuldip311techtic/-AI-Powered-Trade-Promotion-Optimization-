@@ -76,6 +76,15 @@ def _get_run(session: Session, run_id: str) -> AnalysisRun:
     return run
 
 
+def _of_dataset(model, run: AnalysisRun):
+    """Filter for rows that belong to the run's own dataset (a tenant can hold many datasets, same SKUs)."""
+    return model.dataset_id == run.dataset_id
+
+
+def _products_of(session: Session, run: AnalysisRun) -> dict[str, Product]:
+    return {p.sku: p for p in T.fetch_all(session, Product, None, _of_dataset(Product, run))}
+
+
 def _run_out(session: Session, run: AnalysisRun) -> S.RunOut:
     ds = T.get_by_id(session, Dataset, run.dataset_id)
     n_events = len(T.fetch_all(session, EventResult, None, EventResult.run_id == run.id))
@@ -207,14 +216,23 @@ def update_mapping(dataset_id: str, body: S.MappingUpdate, session: Session = De
 
 # ---- 4/5. runs
 @router.post(
-    "/runs", response_model=S.RunOut, responses={404: {"model": S.ErrorOut}, 409: {"model": S.ErrorOut}}
+    "/runs",
+    response_model=S.RunOut,
+    responses={404: {"model": S.ErrorOut}, 409: {"model": S.ErrorOut}, 500: {"model": S.ErrorOut}},
 )
 def create_run(body: S.RunCreate, session: Session = Depends(get_session)):
     try:
         run = analysis_svc.create_run(session, body.dataset_id)
     except analysis_svc.AnalysisError as exc:
         raise HTTPException(404 if "not found" in str(exc) else 409, str(exc)) from exc
-    run = analysis_svc.run_analysis(run.id, session=session)
+    run_id = run.id
+    try:
+        run = analysis_svc.run_analysis(run_id, session=session)
+    except Exception as exc:  # the service has already stored status=failed + a readable message on the run
+        session.rollback()
+        failed = T.get_by_id(session, AnalysisRun, run_id)
+        reason = (failed.message if failed is not None else None) or analysis_svc.failure_message(exc)
+        raise HTTPException(500, f"{reason} (run {run_id}; see Past runs)") from exc
     return _run_out(session, run)
 
 
@@ -250,10 +268,10 @@ def run_overview(run_id: str, session: Session = Depends(get_session)):
 # ---- 7. scorecard
 @router.get("/runs/{run_id}/scorecard", response_model=S.Scorecard, responses={404: {"model": S.ErrorOut}})
 def scorecard(run_id: str, session: Session = Depends(get_session)):
-    _get_run(session, run_id)
+    run = _get_run(session, run_id)
     ems = T.fetch_all(session, EventResult, None, EventResult.run_id == run_id)
-    promos = {p.id: p for p in T.fetch_all(session, PromoEvent)}
-    prods = {p.sku: p for p in T.fetch_all(session, Product)}
+    promos = {p.id: p for p in T.fetch_all(session, PromoEvent, None, _of_dataset(PromoEvent, run))}
+    prods = _products_of(session, run)
     rows = []
     for em in sorted(ems, key=lambda e: (e.roi is None, e.roi or 0.0)):
         p, pr = promos[em.promotion_id], prods.get(em.sku)
@@ -289,11 +307,11 @@ def scorecard(run_id: str, session: Session = Depends(get_session)):
     "/runs/{run_id}/events/{event_id}", response_model=S.EventDetail, responses={404: {"model": S.ErrorOut}}
 )
 def event_detail(run_id: str, event_id: str, session: Session = Depends(get_session)):
-    _get_run(session, run_id)
+    run = _get_run(session, run_id)
     em = T.fetch_one(session, EventResult, None, EventResult.id == event_id, EventResult.run_id == run_id)
     if em is None:
         raise HTTPException(404, "event not found")
-    p = T.get_by_id(session, PromoEvent, em.promotion_id)
+    p = T.fetch_one(session, PromoEvent, None, PromoEvent.id == em.promotion_id, _of_dataset(PromoEvent, run))
     window = timedelta(weeks=10)
     rows = [
         w
@@ -327,7 +345,7 @@ def event_detail(run_id: str, event_id: str, session: Session = Depends(get_sess
     pairs = T.fetch_all(
         session, CannibalPair, None, CannibalPair.run_id == run_id, CannibalPair.event_code == em.event_code
     )
-    names = {x.sku: x.product_name for x in T.fetch_all(session, Product)}
+    names = {sku: x.product_name for sku, x in _products_of(session, run).items()}
     return S.EventDetail(
         event_id=em.id,
         event_code=em.event_code,

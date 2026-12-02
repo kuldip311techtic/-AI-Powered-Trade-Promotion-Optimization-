@@ -12,39 +12,48 @@ The checker is deterministic code, not an LLM. A card/summary is grounded when
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 SKU_RE = re.compile(r"\b[A-Z]{2}\d{3,6}\b")
-RETAILER_RE = re.compile(r"\b[A-Z][a-z]+ [A-Z]\b")
+PROPER_TOKEN = r"[A-Z][A-Za-z&'\u2019]*(?!\w)"
+PROPER_RE = re.compile(rf"{PROPER_TOKEN}(?:[ ]+{PROPER_TOKEN})*")
 NUM_RE = re.compile(r"(\$)?(\d[\d,]*(?:\.\d+)?)(%|[kKmM](?![A-Za-z]))?")
-CAUSAL = [
-    "because",
-    "due to",
-    "caused by",
-    "caused",
-    "driven by",
-    "thanks to",
-    "as a result of",
-    "owing to",
-    "reason is",
-]
-TACTIC_WORDS = {
-    "tpr": "TPR",
-    "temporary price reduction": "TPR",
-    "price cut": "TPR",
-    "feature+display": "Feature+Display",
-    "feature": "Feature",
-    "display": "Display",
-    "bogo": "BOGO",
-    "buy one get one": "BOGO",
-    "coupon": "Coupon",
-    "endcap": "Endcap",
-    "sampling": "Sampling",
-    "rebate": "Rebate",
-    "loyalty": "Loyalty",
-}
+MASK = "\u00a7"  # stands in for a removed name, so neighbouring words are not glued into one phrase
+
+
+@dataclass
+class Vocab:
+    """What the checker recognises as a tactic, a causal claim or an ordinary capitalised word.
+
+    Built from config (narrative.*, ingestion.tactics, ingestion.tactic_map) by the caller.
+    """
+
+    causal: list[str] = field(default_factory=list)
+    tactic_words: dict[str, str] = field(default_factory=dict)  # lowercase word or phrase -> tactic it names
+    tactic_patterns: list[re.Pattern] = field(default_factory=list)
+    allowed_words: set[str] = field(default_factory=set)  # lowercase
+    # a sentence-initial word ending in one of these is an ordinary word (Improved, Potential), not a name
+    opener_suffixes: tuple[str, ...] = ()
+    opener_min_length: int = 6
+
+    @classmethod
+    def from_config(cls, cfg: dict) -> Vocab:
+        n, ing = cfg["narrative"], cfg["ingestion"]
+        words = {t.lower(): t for t in ing["tactics"]}
+        words.update({re.sub(r"\s+", " ", k.strip().lower()): v for k, v in ing["tactic_map"].items()})
+        words.update({w.lower(): w.title() for w in n["other_tactic_words"]})
+        for w in n["ignore_tactic_words"]:
+            words.pop(w.lower(), None)
+        return cls(
+            causal=[c.lower() for c in n["causal_phrases"]],
+            tactic_words=words,
+            tactic_patterns=[re.compile(p, re.I) for p in n["tactic_patterns"]],
+            allowed_words={str(w).lower() for w in n["allowed_capitalised_words"]},
+            opener_suffixes=tuple(str(x).lower() for x in n.get("opener_suffixes", [])),
+            opener_min_length=int(n.get("opener_min_length", 6)),
+        )
 
 
 # ------------------------------------------------- display formatting (shared by templates and the LLM input)
@@ -94,9 +103,13 @@ def parse_output(obj: dict) -> tuple[NarrativeOut | None, list[str]]:
 # --------------------------------------------------------------------------- the grounding checker
 @dataclass
 class Names:
+    """The dataset's own vocabulary: the only SKUs, retailers, subcategories and tactics a text may name."""
+
     skus: set
     retailers: set
     tactics: set
+    subcategories: set = field(default_factory=set)
+    vocab: Vocab = field(default_factory=Vocab)
 
 
 def _strip(text: str, remove: list[str]) -> str:
@@ -134,32 +147,79 @@ def check_numbers(text: str, cited: list[dict], remove: list[str], where: str) -
     return errs
 
 
-def check_names(text: str, names: Names, where: str) -> list[str]:
+def _mask(text: str, remove: list[str]) -> str:
+    for r in sorted({x for x in remove if x}, key=len, reverse=True):
+        text = text.replace(r, MASK)
+    return text
+
+
+def _is_opener_word(word: str, vocab: Vocab) -> bool:
+    low = word.lower()
+    if not vocab.opener_suffixes or len(low) < vocab.opener_min_length:
+        return False
+    return low.endswith(vocab.opener_suffixes)
+
+
+def _unknown_phrases(text: str, allowed: set[str], vocab: Vocab | None = None) -> list[str]:
+    """Capitalised words or phrases that are neither ordinary words (config list) nor acronyms.
+
+    They are names the dataset does not contain, reported as retailers. Sentence-initial words count too.
+    """
+    out: list[str] = []
+    for m in PROPER_RE.finditer(text):
+        cur: list[str] = []
+        before = text[: m.start()].rstrip()
+        opener = not before or before[-1] in ".!?:;"
+        for i, tok in enumerate(m.group(0).split()):
+            base = re.sub(r"['\u2019]s$", "", tok)
+            if (
+                base.lower() in allowed
+                or (len(base) > 1 and base.isupper())
+                or (i == 0 and opener and vocab is not None and _is_opener_word(base, vocab))
+            ):
+                if cur:
+                    out.append(" ".join(cur))
+                cur = []
+            else:
+                cur.append(base)
+        if cur:
+            out.append(" ".join(cur))
+    return out
+
+
+def check_names(text: str, names: Names, where: str, strip: list[str] | tuple = ()) -> list[str]:
+    """SKUs, retailers and tactics named in `text` must exist in the dataset.
+
+    `strip` holds texts that are allowed verbatim (the card's action, its scope, depth bands).
+    """
     errs = []
-    for s in set(SKU_RE.findall(text)):
+    v = names.vocab
+    for s in sorted(set(SKU_RE.findall(text))):
         if s not in names.skus:
             errs.append(f"{where}: SKU '{s}' does not exist in the dataset")
-    known_retailers = {r for r in names.retailers}
-    stripped = _strip(text, list(known_retailers))
-    for r in set(RETAILER_RE.findall(stripped)):
-        if r.split()[0] in {x.split()[0] for x in known_retailers}:
-            errs.append(f"{where}: retailer '{r}' does not exist in the dataset")
-    low = text.lower()
+    work = _mask(text, [*strip, *names.skus, *names.retailers, *names.subcategories])
     present = {t.lower() for t in names.tactics}
-    for word, canon in TACTIC_WORDS.items():
-        if canon.lower() in present or word in present:
-            continue
-        if re.search(rf"(?<![a-z+]){re.escape(word)}(?![a-z])", low):
-            errs.append(f"{where}: tactic '{word}' does not exist in the dataset")
+    for word in sorted(v.tactic_words, key=len, reverse=True):  # longest first, so 'feature+display' wins
+        pat = re.compile(rf"(?<![A-Za-z0-9]){re.escape(word)}(?![A-Za-z0-9])", re.I)
+        if pat.search(work):
+            if v.tactic_words[word].lower() not in present and word not in present:
+                errs.append(f"{where}: tactic '{word}' does not exist in the dataset")
+            work = pat.sub(MASK, work)
+    for pat in v.tactic_patterns:
+        for m in pat.finditer(work):
+            errs.append(f"{where}: tactic '{m.group(0).lower()}' does not exist in the dataset")
+        work = pat.sub(MASK, work)
+    for phrase in dict.fromkeys(_unknown_phrases(work, v.allowed_words, v)):
+        errs.append(f"{where}: retailer '{phrase}' does not exist in the dataset")
     return errs
 
 
-def check_causal(text: str, where: str) -> list[str]:
+def check_causal(text: str, where: str, phrases: list[str] | tuple = ()) -> list[str]:
     low = text.lower()
     return [
         f"{where}: causal claim '{c}' is not supported by the data"
-        for c in CAUSAL
-        if re.search(rf"\b{c}\b", low)
+        for c in phrases
+        if re.search(rf"\b{re.escape(c)}\b", low)
     ]
 
 
@@ -188,10 +248,11 @@ def check_card(card: CardOut, cand: dict, facts: dict[str, dict], names: Names) 
     }
     remove = [cand["action"], *names.skus, *names.retailers]
     remove += [cand["scope"].get(k) for k in ("from_band", "to_band") if cand["scope"].get(k)]
+    strip = [cand["action"], *(str(x) for x in cand["scope"].values())]  # texts allowed verbatim in the card
     for field_name, text in text_fields.items():
         errs += check_numbers(text, cited, remove, f"{where} {field_name}")
-        errs += check_names(text, names, f"{where} {field_name}")
-        errs += check_causal(text, f"{where} {field_name}")
+        errs += check_names(text, names, f"{where} {field_name}", strip)
+        errs += check_causal(text, f"{where} {field_name}", names.vocab.causal)
     if (
         cand["confidence"] == "Low"
         and "low evidence" not in " ".join([card.why, card.expected_impact, *card.caveats]).lower()
@@ -212,8 +273,8 @@ def check_summary(
         errs.append(f"{where}: cites no facts")
     cited = [facts[f] for f in summary.fact_ids if f in facts]
     errs += check_numbers(summary.text, cited, [*actions, *bands, *names.skus, *names.retailers], where)
-    errs += check_names(summary.text, names, where)
-    errs += check_causal(summary.text, where)
+    errs += check_names(summary.text, names, where, [*actions, *bands])
+    errs += check_causal(summary.text, where, names.vocab.causal)
     return errs
 
 

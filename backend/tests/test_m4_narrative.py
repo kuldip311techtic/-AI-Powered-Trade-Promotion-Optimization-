@@ -35,7 +35,13 @@ def world(dev_files):
         for df in (res.findings, rules.findings)
         for f in df.itertuples()
     }
-    names = N.Names(set(r.products["sku"]), set(r.sales["retailer"]), set(res.events["tactic"]))
+    names = N.Names(
+        set(r.products["sku"]),
+        set(r.sales["retailer"]),
+        set(res.events["tactic"]),
+        set(r.products["subcategory"]),
+        N.Vocab.from_config(CFG),
+    )
     return {"facts": facts, "cands": rules.candidates, "names": names, "rules": rules}
 
 
@@ -128,6 +134,98 @@ def test_facts_not_supplied_for_the_rule_are_rejected(world):
         "not supplied for this rule" in x
         for x in errs(world, c.model_copy(update={"fact_ids": c.fact_ids + [other]}))
     )
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Costco Z shows the same.",  # two-word invented retailer
+        "Walmart shows the same.",  # one-word invented retailer, sentence-initial
+        "The same holds at Walmart.",  # one-word invented retailer, mid-sentence
+        "Walmart's shoppers behave the same.",  # possessive
+        "That is true for Target Stores too.",
+    ],
+)
+def test_invented_retailer_names_are_rejected(world, phrase):
+    c = card_for(world)
+    e = errs(world, c.model_copy(update={"why": c.why + " " + phrase}))
+    assert any("retailer '" in x and "does not exist" in x for x in e), e
+
+
+@pytest.mark.parametrize(
+    "phrase,word",
+    [
+        ("Buy 2 get 1 would work better.", "buy 2 get 1"),
+        ("Try 3 for $5 pricing.", "3 for $5"),
+        ("Loyalty rewards could help.", "loyalty"),
+    ],
+)
+def test_invented_tactic_phrases_are_rejected(world, phrase, word):
+    c = card_for(world)
+    e = errs(world, c.model_copy(update={"why": c.why + " " + phrase}))
+    assert any(f"tactic '{word}'" in x for x in e), e
+
+
+def test_real_names_and_ordinary_words_are_not_flagged(world):
+    names = world["names"]
+    ret, tac = sorted(names.retailers)[0], sorted(names.tactics - {"Other"})[0]
+    c = card_for(world)
+    extra = f"Results at {ret} for {tac} were Strong, with High confidence. Q3 ROI and SKUs."
+    ok = c.model_copy(update={"why": f"{c.why} {extra}"})
+    e = [x for x in errs(world, ok) if "retailer" in x or "tactic" in x]
+    assert e == [], e
+
+
+def test_unknown_sku_tokens_are_rejected_in_every_text_field(world):
+    c = card_for(world)
+    for field in ("title", "why", "expected_impact"):
+        e = errs(world, c.model_copy(update={field: getattr(c, field) + " Compare AB1234 and XY99999."}))
+        assert any("SKU 'AB1234'" in x for x in e) and any("SKU 'XY99999'" in x for x in e), (field, e)
+    e = errs(world, c.model_copy(update={"caveats": ["see ZZ0001"]}))
+    assert any("SKU 'ZZ0001'" in x for x in e)
+    sku = sorted(world["names"].skus)[0]  # a real SKU is fine
+    assert not any("SKU" in x for x in errs(world, c.model_copy(update={"why": c.why + f" Not {sku}."})))
+
+
+def test_checker_vocabulary_comes_from_config(world):
+    cfg = default_config()
+    cfg["narrative"]["causal_phrases"] = ["as a rule"]
+    cfg["narrative"]["other_tactic_words"] = ["flyer"]
+    names = N.Names(
+        world["names"].skus,
+        world["names"].retailers,
+        world["names"].tactics,
+        world["names"].subcategories,
+        N.Vocab.from_config(cfg),
+    )
+    c = card_for(world)
+
+    def e(text, field="why"):
+        return N.check_card(c.model_copy(update={field: text}), world["cands"][0], world["facts"], names)
+
+    assert any("causal claim 'as a rule'" in x for x in e(c.why + " This is as a rule."))
+    assert not any("causal" in x for x in e(c.why + " This is because of luck."))  # no longer configured
+    assert any("tactic 'flyer'" in x for x in e(c.why + " A flyer would help."))
+    assert not any("tactic 'coupon'" in x for x in e(c.why + " A coupon would help."))
+
+
+def test_retry_prompt_and_error_cap_come_from_config(db, world):
+    cfg = load_config(db)
+    cfg["llm"]["prompts"]["retry_prefix"] = "REDO IT PLEASE:"
+    cfg["llm"]["retry_max_errors"] = 1
+    bad = good_output(world)
+    bad["cards"][0]["why"] += " SKU ZZ9999 and SKU ZZ9998 too."
+    calls = []
+
+    def transport(model, temperature, max_tokens, system, user):
+        calls.append(user)
+        return LLMResponse(json.dumps(bad if len(calls) == 1 else good_output(world)), 10, 10)
+
+    w = world
+    svc.generate(db, cfg, "run-1", w["facts"], w["cands"], w["names"], [], BANDS, T.DEMO_TENANT_ID, transport)
+    retry = calls[1].split("\n\n", 1)[1]
+    assert "REDO IT PLEASE:" in retry and "failed these checks" not in retry
+    assert retry.count("\n- ") == 1  # capped at retry_max_errors
 
 
 def test_k_and_m_suffix_and_rounding_tolerance():

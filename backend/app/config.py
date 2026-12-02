@@ -38,7 +38,9 @@ class Settings(BaseSettings):
     database_url: str = ""
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     anthropic_api_key: str = ""
-    llm_model: str = ""  # empty = use llm.model from config/default.yaml
+    openai_api_key: str = ""
+    llm_provider: str = ""  # anthropic | openai; empty = llm.provider from config/default.yaml
+    llm_model: str = ""  # empty = the provider's model from config/default.yaml
 
     @model_validator(mode="after")
     def _check_database_url(self) -> Settings:

@@ -55,26 +55,31 @@ export function useMath(): MathCtx {
   return c;
 }
 
-// ---------- Num: any Metric as a button that opens show-the-math ----------
-export function Num({ metric, className = "" }: { metric: Metric; className?: string }) {
+// ---------- Num: any number with a fact id as a button that opens show-the-math ----------
+export function FactNum({ factId, label, value, unit, className = "" }: { factId: string; label: string; value: number; unit: Unit; className?: string }) {
   const { open } = useMath();
-  const text = formatValue(metric.value, metric.unit);
+  const text = formatValue(value, unit);
   return (
     <button
       type="button"
       className={`num ${className}`}
       onClick={(e) => {
         e.stopPropagation();
-        open(metric.fact_id);
+        open(factId);
       }}
       aria-haspopup="dialog"
-      aria-label={`${metric.label}: ${text}. Show the math`}
-      title={`${metric.label}: show the math`}
-      data-fact-id={metric.fact_id}
+      aria-label={`${label}: ${text}. Show the math`}
+      title={`${label}: show the math`}
+      data-fact-id={factId}
     >
       {text}
     </button>
   );
+}
+
+/** A Metric from the API. */
+export function Num({ metric, className = "" }: { metric: Metric; className?: string }) {
+  return <FactNum factId={metric.fact_id} label={metric.label} value={metric.value} unit={metric.unit} className={className} />;
 }
 
 /** A chip that opens a fact by id (evidence links). */

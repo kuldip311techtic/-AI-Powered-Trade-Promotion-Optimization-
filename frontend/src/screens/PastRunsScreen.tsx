@@ -5,6 +5,9 @@ import { fmtDateTime, fmtDuration, fmtInt, fmtUsd } from "../lib/format";
 import { Link, navigate, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
 
+/** Past-runs numbers describe the run itself (timing, cost, row count), not an analysis result, so they have no fact id. */
+const BOOKKEEPING = "Run bookkeeping, not an analysis result";
+
 export function PastRunsScreen() {
   const state = useAsync(() => api.listRuns(), []);
   return (
@@ -48,9 +51,9 @@ export function PastRunsScreen() {
                       </th>
                       <td><StatusBadge status={r.status} /></td>
                       <td className="nowrap">{fmtDateTime(r.started_at ?? r.created_at)}</td>
-                      <td className="r">{fmtDuration(r.duration_s)}</td>
-                      <td className="r">{fmtInt(r.n_events)}</td>
-                      <td className="r">{r.llm_cost_usd == null ? "-" : fmtUsd(r.llm_cost_usd, 4)}</td>
+                      <td className="r" title={BOOKKEEPING}>{fmtDuration(r.duration_s)}</td>
+                      <td className="r" title={BOOKKEEPING}>{fmtInt(r.n_events)}</td>
+                      <td className="r" title={BOOKKEEPING}>{r.llm_cost_usd == null ? "-" : fmtUsd(r.llm_cost_usd, 4)}</td>
                       <td className="r"><Link to={paths.overview(r.id)} onClick={(e) => e.stopPropagation()}>Open &rarr;</Link></td>
                     </tr>
                   ))}

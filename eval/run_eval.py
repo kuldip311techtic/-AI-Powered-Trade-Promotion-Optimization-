@@ -32,7 +32,7 @@ from app.db.models import (  # noqa: E402
     ValidationIssue,
 )
 from app.db.session import SessionLocal, init_db, reset_engine  # noqa: E402
-from app.engine.narrative import Names  # noqa: E402
+from app.engine.narrative import Names, Vocab  # noqa: E402
 from app.services import analysis as analysis_svc  # noqa: E402
 from app.services import ingestion as ingestion_svc  # noqa: E402
 from app.storage import LocalDiskStorage  # noqa: E402
@@ -169,6 +169,8 @@ def run_eval(split: str = "test", out_path: Path | None = None) -> dict:
                 set(sub_of),
                 {s.retailer for s in T.fetch_all(session, SalesWeek, None, SalesWeek.dataset_id == ds.id)},
                 {e.tactic for e in ems},
+                set(sub_of.values()),
+                Vocab.from_config(cfg),
             )
             narrative = run.narrative or {}
             llm_cost = sum(c.cost_usd for c in T.fetch_all(session, LLMCall, None, LLMCall.run_id == run.id))

@@ -1,7 +1,8 @@
 """The only module that talks to an LLM. Every call is logged to llm_call (tokens, cost, latency).
 
-Model name and temperature come from config (temperature 0.2). Output must be strict JSON.
-No API key -> LLMUnavailable, and callers fall back to template mode.
+Provider (anthropic | openai), model name and temperature come from config (temperature 0.2); LLM_PROVIDER and
+LLM_MODEL in the environment / .env override the config. Output must be strict JSON.
+No API key for the chosen provider -> LLMUnavailable, and callers fall back to template mode.
 """
 
 from __future__ import annotations
@@ -14,13 +15,28 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.config import settings
+from app.config import default_config, settings
 from app.db import tenant as T
 from app.db.models import LLMCall
 
+PROVIDERS = ("anthropic", "openai")
 
-def api_key() -> str:
-    """ANTHROPIC_API_KEY from the environment, else from .env (via settings). Empty string = template mode."""
+
+def provider(llm_cfg: dict | None = None) -> str:
+    """LLM_PROVIDER (env / .env) overrides llm.provider in config/default.yaml."""
+    llm_cfg = llm_cfg if llm_cfg is not None else default_config()["llm"]
+    chosen = os.environ.get("LLM_PROVIDER") or settings.llm_provider or llm_cfg.get("provider")
+    name = (chosen or "anthropic").lower()
+    if name not in PROVIDERS:
+        raise ValueError(f"unknown LLM provider '{name}' (use one of {', '.join(PROVIDERS)})")
+    return name
+
+
+def api_key(name: str | None = None) -> str:
+    """The provider's key from the environment, else from .env. Empty string = template mode."""
+    name = name or provider()
+    if name == "openai":
+        return os.environ.get("OPENAI_API_KEY") or settings.openai_api_key
     return os.environ.get("ANTHROPIC_API_KEY") or settings.anthropic_api_key
 
 
@@ -47,7 +63,7 @@ def anthropic_transport(
 ) -> LLMResponse:
     import anthropic  # imported lazily so template mode works without the SDK configured
 
-    client = anthropic.Anthropic(api_key=api_key())
+    client = anthropic.Anthropic(api_key=api_key("anthropic"))
     msg = client.messages.create(
         model=model,
         max_tokens=max_tokens,
@@ -59,32 +75,56 @@ def anthropic_transport(
     return LLMResponse(text, msg.usage.input_tokens, msg.usage.output_tokens)
 
 
+def openai_transport(
+    model: str, temperature: float, max_tokens: int, system: str, user: str
+) -> LLMResponse:
+    from openai import OpenAI  # imported lazily so template mode works without the SDK configured
+
+    client = OpenAI(api_key=api_key("openai"))
+    resp = client.chat.completions.create(
+        model=model,
+        temperature=temperature,
+        max_completion_tokens=max_tokens,
+        response_format={"type": "json_object"},  # strict JSON; the prompts already say "JSON"
+        messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+    )
+    text = resp.choices[0].message.content or ""
+    return LLMResponse(text, resp.usage.prompt_tokens, resp.usage.completion_tokens)
+
+
+TRANSPORTS: dict[str, Transport] = {"anthropic": anthropic_transport, "openai": openai_transport}
+
+
 class LLMClient:
     def __init__(
         self, session: Session, cfg: dict, tenant_id: str | None = None, transport: Transport | None = None
     ):
         self.session = session
         self.cfg = cfg["llm"]
+        self.provider = provider(self.cfg)
+        # the provider's own model + pricing (anthropic: top-level llm.model; openai: llm.openai.model)
+        block = self.cfg["openai"] if self.provider == "openai" else self.cfg
+        self.model = os.environ.get("LLM_MODEL") or settings.llm_model or block["model"]
+        self.pricing = block["pricing_usd_per_mtok"]
         self.tenant_id = tenant_id or T.current_tenant_id()
         self._transport = transport
 
     @property
     def available(self) -> bool:
-        return self._transport is not None or bool(api_key())
+        return self._transport is not None or bool(api_key(self.provider))
 
     def _cost(self, in_tok: int, out_tok: int) -> float:
-        p = self.cfg["pricing_usd_per_mtok"]
+        p = self.pricing
         return round((in_tok * p["input"] + out_tok * p["output"]) / 1_000_000, 6)
 
     def complete_json(self, *, purpose: str, system: str, user: str, run_id: str | None = None) -> dict:
         transport = self._transport
         if transport is None:
-            if not api_key():
-                raise LLMUnavailable("ANTHROPIC_API_KEY is not set")
-            transport = anthropic_transport
-        # LLM_MODEL (env / .env) overrides the model named in config/default.yaml
-        model = os.environ.get("LLM_MODEL") or settings.llm_model or self.cfg["model"]
-        temp, max_tokens = self.cfg["temperature"], self.cfg["max_tokens"]
+            if not api_key(self.provider):
+                env_name = "OPENAI_API_KEY" if self.provider == "openai" else "ANTHROPIC_API_KEY"
+                raise LLMUnavailable(f"{env_name} is not set")
+            transport = TRANSPORTS[self.provider]
+        model, temp, max_tokens = self.model, self.cfg["temperature"], self.cfg["max_tokens"]
         t0 = time.perf_counter()
         status, error, resp, parsed = "ok", None, None, None
         try:

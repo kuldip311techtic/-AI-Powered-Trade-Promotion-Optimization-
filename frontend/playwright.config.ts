@@ -12,8 +12,8 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "rm -f ../storage/e2e.sqlite && mkdir -p ../storage && cd ../backend && APP_ENV=local DATABASE_URL=sqlite:///../storage/e2e.sqlite .venv/bin/python -m uvicorn app.main:app --port 8000",
-      url: "http://localhost:8000/api/health",
+        "rm -f ../storage/e2e.sqlite && mkdir -p ../storage && cd ../backend && APP_ENV=local DATABASE_URL=sqlite:///../storage/e2e.sqlite .venv/bin/python -m uvicorn app.main:app --port 8001",
+      url: "http://localhost:8001/api/health",
       reuseExistingServer: false,
       timeout: 60_000,
     },

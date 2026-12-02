@@ -94,10 +94,11 @@ def _seasonal_index(series: dict, subcat_of: dict, cfg: dict) -> dict:
     1.0 when too few observations.
     """
     b = cfg["baseline"]
+    si = b["seasonal_index"]
     obs: dict = {}
     for key, s in series.items():
         c = s[s["clean"]]
-        if len(c) < 4:
+        if len(c) < si["min_series_obs"]:
             continue
         med = float(c["units"].median())
         if med <= 0:
@@ -108,9 +109,10 @@ def _seasonal_index(series: dict, subcat_of: dict, cfg: dict) -> dict:
     for sub, byw in obs.items():
         idx[sub] = {}
         for w in range(1, 53):
-            vals = [o for d in (-1, 0, 1) for o in byw.get(((w - 1 + d) % 52) + 1, [])]
-            # seasonality is only learnable when the same week-of-year is seen in at least two different years
-            ok = len(vals) >= b["fallback_min_index_obs"] and len({y for _, y in vals}) >= 2
+            span = range(-si["window_weeks"], si["window_weeks"] + 1)
+            vals = [o for d in span for o in byw.get(((w - 1 + d) % 52) + 1, [])]
+            # seasonality is only learnable when the same week-of-year is seen in enough different years
+            ok = len(vals) >= b["fallback_min_index_obs"] and len({y for _, y in vals}) >= si["min_years"]
             idx[sub][w] = float(np.mean([v for v, _ in vals])) if ok else 1.0
     return idx
 

@@ -27,7 +27,11 @@ HEADER = (
     "`info` = flag only, no data change.\n"
     "- Base path `/api`. One hard-coded tenant and demo user, no login (POC stub). "
     'Errors are `{"detail": "..."}` '
-    "(404 not found, 409 dataset not validated, 422 unreadable upload).\n"
+    "(404 not found, 409 dataset not validated, 422 unreadable upload: missing or empty table, duplicated "
+    "column name, bad file; 500 only on `POST /api/runs` when the analysis fails, "
+    "with the failure stored on the run as status `failed` + `message`, so Past runs shows it).\n"
+    "- Issue code V13 (`handling` `skip_event`, severity `warning`) marks a promotion the analysis skips: "
+    "it stays loaded (row accounting is unchanged) but has no result.\n"
     "- Every number on screen is a `Metric {label, value, unit, fact_id}`. "
     "`unit` is one of `usd`, `pct`, `units`, `ratio`, `count`, `weeks`.\n"
     "  `pct` values are already percentages (80.0 = 80.0%). "

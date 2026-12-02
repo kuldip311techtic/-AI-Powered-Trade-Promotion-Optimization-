@@ -5,7 +5,8 @@ Do not edit by hand; `make test` fails if this file is out of date.
 
 Conventions
 - Issue severity: `error` = row excluded, `warning` = row fixed or kept with a flag, `info` = flag only, no data change.
-- Base path `/api`. One hard-coded tenant and demo user, no login (POC stub). Errors are `{"detail": "..."}` (404 not found, 409 dataset not validated, 422 unreadable upload).
+- Base path `/api`. One hard-coded tenant and demo user, no login (POC stub). Errors are `{"detail": "..."}` (404 not found, 409 dataset not validated, 422 unreadable upload: missing or empty table, duplicated column name, bad file; 500 only on `POST /api/runs` when the analysis fails, with the failure stored on the run as status `failed` + `message`, so Past runs shows it).
+- Issue code V13 (`handling` `skip_event`, severity `warning`) marks a promotion the analysis skips: it stays loaded (row accounting is unchanged) but has no result.
 - Every number on screen is a `Metric {label, value, unit, fact_id}`. `unit` is one of `usd`, `pct`, `units`, `ratio`, `count`, `weeks`.
   `pct` values are already percentages (80.0 = 80.0%). `ratio` values are raw ratios (ROI -0.179 = -17.9%); the UI formats them.
 - `fact_id` resolves through `GET /api/runs/{run_id}/facts/{fact_id}` to the "show the math" view. Fact id patterns:

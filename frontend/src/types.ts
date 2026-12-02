@@ -57,7 +57,7 @@ export interface MappingRow {
 }
 
 export interface Issue {
-  code: string; // V1..V12
+  code: string; // V1..V13
   severity: Severity;
   fix: string;
   file: string;

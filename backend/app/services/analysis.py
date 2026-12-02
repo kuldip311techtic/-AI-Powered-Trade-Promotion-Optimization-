@@ -30,7 +30,7 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal
 from app.engine.analysis import run_engine
-from app.engine.narrative import Names
+from app.engine.narrative import Names, Vocab
 from app.engine.rules import run_rules
 from app.services import narrative as narrative_svc
 
@@ -51,6 +51,13 @@ FACT_SUFFIX = {
 
 class AnalysisError(RuntimeError):
     pass
+
+
+def failure_message(exc: BaseException, limit: int = 300) -> str:
+    """A short, readable reason stored on a failed run (no SQL text, no stack trace)."""
+    inner = getattr(exc, "orig", None) or exc  # SQLAlchemy wraps the driver error in `.orig`
+    text = " ".join(str(inner).split()) or type(inner).__name__
+    return f"Analysis failed: {text[:limit]} ({type(inner).__name__})"
 
 
 def create_run(session: Session, dataset_id: str, tenant_id: str | None = None) -> AnalysisRun:
@@ -258,7 +265,13 @@ def _persist_m3_m4(session, tid, run, cfg, res, sales, products, transport) -> d
         for df in (res.findings, rules.findings)
         for f in df.itertuples()
     }
-    names = Names(set(products["sku"]), set(sales["retailer"]), set(res.events["tactic"]))
+    names = Names(
+        set(products["sku"]),
+        set(sales["retailer"]),
+        set(res.events["tactic"]),
+        set(products["subcategory"].dropna()),
+        Vocab.from_config(cfg),
+    )
     M = cfg["metrics"]
     b1, b2 = M["depth_bands"]
     bands = [f"<={round(b1 * 100)}%", f"{round(b1 * 100) + 1}-{round(b2 * 100)}%", f">{round(b2 * 100)}%"]
@@ -352,13 +365,16 @@ def run_analysis(
             timings["persist_s"] = round(time.perf_counter() - t, 3)
             timings.update(_persist_m3_m4(session, tid, run, cfg, res, sales, products, llm_transport))
             run.message = f"{len(res.events)} events analysed" + (
-                f"; {len(res.skipped)} skipped (no promo week)" if res.skipped else ""
+                f"; {len(res.skipped)} skipped ({', '.join(res.skipped[:5])}"
+                f"{', ...' if len(res.skipped) > 5 else ''}; listed as V13 in the validation report)"
+                if res.skipped
+                else ""
             )
             run.status = "completed"
         except Exception as exc:
-            session.rollback()
+            session.rollback()  # nothing from the half-finished run is kept; the run row itself is
             run = T.get_by_id(session, AnalysisRun, run_id, tid)
-            run.status, run.message = "failed", f"{type(exc).__name__}: {exc}"
+            run.status, run.message = "failed", failure_message(exc)
             raise
         finally:
             timings["total_s"] = round(time.perf_counter() - t0, 3)
