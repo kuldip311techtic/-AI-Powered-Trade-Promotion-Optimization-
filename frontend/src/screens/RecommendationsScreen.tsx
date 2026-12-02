@@ -144,6 +144,9 @@ function NarrativeStatus({ r }: { r: RecommendationsOut }) {
   if (total === 0) {
     kind = r.mode === "template" ? "plain" : "ok";
     text = r.mode === "template" ? "Standard wording (no AI key set or AI step skipped)" : "AI-written and checked against the facts";
+  } else if (nTemplate === 0 && r.executive_summary && !summaryAi) {
+    kind = "warn";
+    text = "All cards are AI-written and checked against the facts. The summary uses standard wording because the model's summary did not pass the fact-check";
   } else if (nTemplate === 0) {
     kind = "ok";
     text = "AI-written and checked against the facts";

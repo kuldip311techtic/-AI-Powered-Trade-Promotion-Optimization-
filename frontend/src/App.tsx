@@ -1,4 +1,4 @@
-// Shell: header (synthetic-data banner), top nav, hash routing, show-the-math provider.
+// Shell: header, top nav, hash routing, show-the-math provider.
 // Screens: Upload, Overview, Scorecard, Event detail, Recommendations, Past runs (CLAUDE.md rule 13: each has
 // loading, empty and error states).
 import { useEffect } from "react";
@@ -122,7 +122,6 @@ export default function App() {
         <div className="brand">
           <span className="brand-mark" aria-hidden="true" />
           <span className="brand-name">Trade Promotion Optimization</span>
-          <span className="chip banner-synth" role="note">Synthetic demo data</span>
           <RunChip runId={chipRun} />
           {USE_MOCKS && (
             <span className="chip banner-mock" title="API calls are answered by built-in mock data. Set VITE_USE_MOCKS=false to use the backend.">

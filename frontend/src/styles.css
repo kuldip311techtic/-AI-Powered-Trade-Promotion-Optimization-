@@ -132,7 +132,6 @@ code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .app-header nav a:hover { background: var(--surface-2); color: var(--text-1); }
 .app-header nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .app-header nav a.nav-idle { opacity: 0.7; }
-.banner-synth { background: var(--warn-bg); color: var(--warn-fg); border: 1px solid var(--warn-fg); font-weight: 700; }
 .banner-mock { background: var(--info-bg); color: var(--info-fg); }
 .run-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-1); text-decoration: none; font-size: 12.5px; line-height: 1.5; transition: border-color 0.12s, background 0.12s; }
 .run-chip:hover { border-color: var(--accent); background: var(--accent-soft); }
