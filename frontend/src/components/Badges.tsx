@@ -66,6 +66,15 @@ export const RULE_NAMES: Record<string, string> = {
   R6: "Re-time",
 };
 
+/** Plain-language rule tag ("Change tactic"); the rule code is secondary (tooltip). */
+export function RuleTag({ rule }: { rule: string }) {
+  return (
+    <span className="rule-tag" title={`Rule ${rule}`}>
+      {RULE_NAMES[rule] ?? "Action"}
+    </span>
+  );
+}
+
 export function RuleChip({ rule }: { rule: string }) {
   return <span className="chip rule">{rule}</span>;
 }

@@ -7,6 +7,8 @@ import { DevToolbar } from "./components/DevToolbar";
 import { MathProvider } from "./components/MathPanel";
 import { EmptyState } from "./components/States";
 import { Link, currentRunId, paths, useLocation, type Route } from "./lib/router";
+import { fmtShortDate } from "./lib/format";
+import { latestCompleted, useRuns } from "./lib/useRuns";
 import { EventDetailScreen } from "./screens/EventDetailScreen";
 import { OverviewScreen } from "./screens/OverviewScreen";
 import { PastRunsScreen } from "./screens/PastRunsScreen";
@@ -31,6 +33,8 @@ function navActive(route: Route, item: string): boolean {
       return false;
   }
 }
+
+const RUN_TABS = new Set(["overview", "scorecard", "recommendations"]);
 
 const TITLES: Record<Route["name"], string> = {
   upload: "Upload and validate",
@@ -65,9 +69,31 @@ function Screen({ route }: { route: Route }) {
   }
 }
 
+/** Small chip in the header: which run the Overview / Scorecard / Recommendations tabs are showing. */
+function RunChip({ runId }: { runId: string | null }) {
+  const runs = useRuns(runId ?? "");
+  if (!runId || !runs) return null;
+  const run = runId === "latest" ? latestCompleted(runs) : runs.find((r) => r.id === runId);
+  if (!run) return null;
+  return (
+    <a href={paths.overview(run.id)} className="run-chip" title={`Current run: ${run.dataset_name}. Click to open its Overview.`} data-testid="run-chip">
+      <span className="rc-label">Run</span>
+      <span className="rc-name">{run.dataset_name}</span>
+      <span className="rc-date">{fmtShortDate(run.created_at)}</span>
+    </a>
+  );
+}
+
 export default function App() {
   const { route, path } = useLocation();
-  const run = currentRunId();
+  const routeRun = "runId" in route ? route.runId : null;
+  const remembered = currentRunId();
+  const runs = useRuns(path);
+  // The remembered run may have been deleted; fall back to the latest completed one so the tabs never lead nowhere.
+  const known = runs && remembered !== "latest" && runs.some((r) => r.id === remembered);
+  const run = routeRun && routeRun !== "latest" ? routeRun : known ? remembered : "latest";
+  const noRuns = runs !== null && runs.length === 0;
+  const chipRun = routeRun ?? (known ? remembered : runs && runs.length > 0 ? "latest" : null);
   useEffect(() => {
     document.title = `${TITLES[route.name]} - Trade Promotion Optimization (POC)`;
   }, [route.name]);
@@ -94,8 +120,10 @@ export default function App() {
       </a>
       <header className="app-header">
         <div className="brand">
+          <span className="brand-mark" aria-hidden="true" />
           <span className="brand-name">Trade Promotion Optimization</span>
           <span className="chip banner-synth" role="note">Synthetic demo data</span>
+          <RunChip runId={chipRun} />
           {USE_MOCKS && (
             <span className="chip banner-mock" title="API calls are answered by built-in mock data. Set VITE_USE_MOCKS=false to use the backend.">
               Mock API
@@ -106,7 +134,14 @@ export default function App() {
           <ul>
             {nav.map((n) => (
               <li key={n.id}>
-                <a href={n.to} aria-current={navActive(route, n.id) ? "page" : undefined}>{n.label}</a>
+                <a
+                  href={n.to}
+                  aria-current={navActive(route, n.id) ? "page" : undefined}
+                  className={noRuns && RUN_TABS.has(n.id) ? "nav-idle" : undefined}
+                  title={noRuns && RUN_TABS.has(n.id) ? "No analysis has been run yet" : undefined}
+                >
+                  {n.label}
+                </a>
               </li>
             ))}
           </ul>

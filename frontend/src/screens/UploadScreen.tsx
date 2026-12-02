@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { api } from "../api";
 import { SeverityBadge, StatusBadge } from "../components/Badges";
-import { AsyncBoundary, EmptyState, ErrorState, Skeleton, SkeletonTiles, Spinner } from "../components/States";
+import { AsyncBoundary, EmptyState, ErrorState, PageHead, Skeleton, SkeletonTiles, Spinner } from "../components/States";
 import { fmtBytes, fmtDate, fmtInt } from "../lib/format";
 import { Link, navigate, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
+import { invalidateRuns } from "../lib/useRuns";
 import type { DatasetDetail, Issue, RunOut, Severity } from "../types";
 
 const MAX_BYTES = 50 * 1024 * 1024;
@@ -23,20 +24,70 @@ export function validateFiles(files: File[]): string | null {
 }
 
 // ---------------- drop zone ----------------
+/** Best guess of what a file holds, from its name only (the server does the real recognising). */
+export function guessFileKind(name: string): { label: string; known: boolean } {
+  const n = name.toLowerCase();
+  if (BOOK_RE.test(n)) return { label: "Workbook", known: true };
+  if (/sale|sell|pos|transaction|weekly/.test(n)) return { label: "Sales", known: true };
+  if (/promo|event|deal|trade|campaign/.test(n)) return { label: "Promotions", known: true };
+  if (/product|sku|item|catalog|master/.test(n)) return { label: "Products", known: true };
+  return { label: "Type not recognised", known: false };
+}
+
+function fixHint(files: File[]): string {
+  if (files.some((f) => !FILE_RE.test(f.name))) return "Remove the file that is not a CSV or Excel file.";
+  if (files.reduce((a, f) => a + f.size, 0) > MAX_BYTES) return "Remove a file or split the data so the total is under 50 MB.";
+  if (files.length === 1) return "Add the other two CSV files, or choose an Excel workbook (.xlsx) that has all three sheets.";
+  if (files.length > 3) return `Remove ${files.length - 3} file${files.length - 3 === 1 ? "" : "s"} with the x buttons below so that exactly three remain.`;
+  if (files.length === 2) return "Add one more file so you have sales, promotions and products.";
+  return "Choose the files again.";
+}
+
+const STEPS = ["Upload", "Check", "Run", "Results"];
+function Stepper({ current }: { current: number }) {
+  return (
+    <ol className="stepper" aria-label="Progress" data-testid="stepper">
+      {STEPS.map((s, i) => {
+        const n = i + 1;
+        const state = n < current ? "done" : n === current ? "current" : "todo";
+        return (
+          <li key={s} className={state} aria-current={state === "current" ? "step" : undefined}>
+            <span className="step-dot" aria-hidden="true">{state === "done" ? "✓" : n}</span>
+            <span>
+              {s}
+              <span className="sr-only">{state === "done" ? " (done)" : state === "current" ? " (current step)" : ""}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function DropZone() {
   const [files, setFiles] = useState<File[]>([]);
   const [name, setName] = useState("");
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const [touched, setTouched] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const problem = touched ? validateFiles(files) : null;
+  const problem = files.length > 0 ? validateFiles(files) : null;
 
   const add = (list: FileList | File[]) => {
-    setTouched(true);
     setError(null);
-    setFiles(Array.from(list));
+    const incoming = Array.from(list); // snapshot: the input's FileList is live and cleared below
+    setFiles((cur) => {
+      const merged = [...cur];
+      incoming.forEach((f) => {
+        if (!merged.some((m) => m.name === f.name && m.size === f.size)) merged.push(f);
+      });
+      return merged;
+    });
+    if (inputRef.current) inputRef.current.value = ""; // lets the same file be chosen again after removing it
+  };
+  const remove = (f: File) => {
+    setError(null);
+    setFiles((cur) => cur.filter((x) => x !== f));
   };
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -58,7 +109,7 @@ function DropZone() {
 
   return (
     <section className="card" aria-labelledby="upload-h">
-      <h2 id="upload-h">1. Upload your data</h2>
+      <h2 id="upload-h">Upload your data</h2>
       <p className="muted">Three CSV/XLSX files (sales, promotions, products) or one workbook with three sheets. Up to 50 MB in total. Nothing is computed until you click Run analysis.</p>
       <label
         className={`dropzone ${over ? "over" : ""}`}
@@ -78,23 +129,35 @@ function DropZone() {
           data-testid="file-input"
           onChange={(e) => e.target.files && add(e.target.files)}
         />
+        <span className="dz-icon" aria-hidden="true">&#8683;</span>
         <span className="dz-title">Drag and drop files here</span>
-        <span className="muted">or click to choose files (CSV, XLSX)</span>
+        <span className="muted">or click to choose files (CSV, XLSX). You can add files one at a time.</span>
       </label>
 
       {files.length > 0 && (
         <ul className="file-list" aria-label="Selected files">
-          {files.map((f) => (
-            <li key={f.name + f.size}>
-              <span>{f.name}</span> <span className="muted">{fmtBytes(f.size)}</span>
-            </li>
-          ))}
+          {files.map((f) => {
+            const kind = guessFileKind(f.name);
+            const notData = !FILE_RE.test(f.name);
+            return (
+              <li key={f.name + f.size} className="file-row">
+                <span className="fname" title={f.name}>{f.name}</span>
+                <span className={`chip ${notData ? "ground-bad" : kind.known ? "src-llm" : "low-ev"}`}>{notData ? "Not a CSV or Excel file" : kind.label}</span>
+                <span className="muted small nowrap">{fmtBytes(f.size)}</span>
+                <button type="button" className="x" onClick={() => remove(f)} aria-label={`Remove ${f.name}`} title="Remove this file">&times;</button>
+              </li>
+            );
+          })}
         </ul>
       )}
       {problem && (
-        <p className="field-error" role="alert" data-testid="file-error">
-          {problem}
-        </p>
+        <div className="file-problem" role="alert" data-testid="file-problem">
+          <span className="fp-icon" aria-hidden="true">!</span>
+          <div>
+            <p className="field-error" data-testid="file-error">{problem}</p>
+            <p className="fp-fix">How to fix: {fixHint(files)}</p>
+          </div>
+        </div>
       )}
       <div className="row gap">
         <label className="field">
@@ -144,7 +207,7 @@ function MappingSection({ dataset, draft, setDraft, dirty, busy, error, onRevali
   return (
     <section className="card" aria-labelledby="map-h">
       <div className="row between">
-        <h2 id="map-h">2. Column mapping</h2>
+        <h2 id="map-h">Column mapping</h2>
         <button type="button" className={`btn ${dirty ? "btn-primary" : ""}`} onClick={onRevalidate} disabled={busy}>
           {busy ? "Re-validating..." : "Re-validate"}
         </button>
@@ -262,7 +325,7 @@ function IssueTable({ issues }: { issues: Issue[] }) {
 function ValidationReport({ issues }: { issues: Issue[] }) {
   return (
     <section className="card" aria-labelledby="val-h">
-      <h2 id="val-h">3. Validation report</h2>
+      <h2 id="val-h">Validation report</h2>
       {issues.length === 0 ? (
         <EmptyState title="No validation issues found">Every row passed checks V1 to V13. Nothing was fixed, flagged or excluded.</EmptyState>
       ) : (
@@ -289,7 +352,7 @@ function Reconciliation({ dataset }: { dataset: DatasetDetail }) {
   const entries = Object.entries(dataset.row_accounting);
   return (
     <section className="card" aria-labelledby="rec-h">
-      <h2 id="rec-h">4. Row reconciliation</h2>
+      <h2 id="rec-h">Row reconciliation</h2>
       <p className="muted">Every input row is either loaded or excluded: input = loaded + excluded. No row is dropped silently.</p>
       {entries.length === 0 ? (
         <EmptyState title="Reconciliation not available yet">Row counts appear once the required columns are mapped and the data is validated.</EmptyState>
@@ -339,6 +402,13 @@ function RunPanel({ dataset, dirty }: { dataset: DatasetDetail; dirty: boolean }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [run, setRun] = useState<RunOut | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const validated = dataset.status === "validated";
   const reconOk = Object.values(dataset.row_accounting).every((a) => a.input === a.loaded + a.excluded);
   const can = validated && !dirty && !busy && !run;
@@ -346,17 +416,22 @@ function RunPanel({ dataset, dirty }: { dataset: DatasetDetail; dirty: boolean }
     setBusy(true);
     setError(null);
     try {
-      setRun(await api.createRun(dataset.id));
+      const done = await api.createRun(dataset.id);
+      invalidateRuns();
+      if (mounted.current) {
+        setRun(done);
+        navigate(paths.overview(done.id)); // go straight to the results
+      }
     } catch (e) {
-      setError(e instanceof Error ? e : new Error(String(e)));
+      if (mounted.current) setError(e instanceof Error ? e : new Error(String(e)));
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
   return (
     <section className="card" aria-labelledby="run-h">
-      <h2 id="run-h">5. Run analysis</h2>
-      <p className="muted">Nothing is computed until you click this button. The analysis runs synchronously on the validated dataset.</p>
+      <h2 id="run-h">Run analysis</h2>
+      <p className="muted">Nothing is computed until you click this button. The analysis runs on the validated dataset and opens the Overview when it finishes.</p>
       <div className="row gap">
         <button type="button" className="btn btn-primary" disabled={!can} onClick={go}>
           {busy ? (
@@ -371,6 +446,12 @@ function RunPanel({ dataset, dirty }: { dataset: DatasetDetail; dirty: boolean }
         {validated && dirty && <span className="muted">Disabled: re-validate your mapping changes first.</span>}
         {validated && !reconOk && <span className="field-error inline">Warning: row reconciliation does not add up.</span>}
       </div>
+      {busy && (
+        <div className="progress-box" role="status" data-testid="run-progress">
+          <div className="progress-track" aria-hidden="true"><span /></div>
+          <p><strong>Analysing...</strong> <span className="muted">This can take up to a minute when the AI narrative is on. Please keep this page open.</span></p>
+        </div>
+      )}
       {error && <ErrorState error={error} onRetry={go} title="Run failed" />}
       {run && (
         <div className="success" role="status" data-testid="run-done">
@@ -401,6 +482,8 @@ function DatasetView({ datasetId }: { datasetId: string }) {
     const base = draftFrom(dataset);
     return Object.keys(base).some((f) => Object.keys(base[f]).some((c) => (draft[f]?.[c] ?? "") !== base[f][c]));
   }, [dataset, draft]);
+  // 1 Upload is done once a dataset exists; 2 Check until it is validated and the mapping is saved; 3 Run (also while running)
+  const step = !dataset || dataset.status !== "validated" || dirty ? 2 : 3;
 
   const revalidate = useCallback(async () => {
     if (!dataset) return;
@@ -424,10 +507,13 @@ function DatasetView({ datasetId }: { datasetId: string }) {
     <AsyncBoundary
       state={state}
       errorTitle="Could not load the dataset"
-      skeleton={<><SkeletonTiles n={4} /><Skeleton rows={8} /></>}
+      skeleton={<><Stepper current={2} /><SkeletonTiles n={4} /><Skeleton rows={8} /></>}
     >
       {(d) => (
         <>
+          <section className="card">
+            <Stepper current={step} />
+          </section>
           <section className="card">
             <div className="row between">
               <div>
@@ -461,11 +547,12 @@ function DatasetView({ datasetId }: { datasetId: string }) {
 export function UploadScreen({ datasetId }: { datasetId?: string }) {
   return (
     <div className="stack">
-      <h1>Upload and validate</h1>
+      <PageHead title="Upload and validate" sub="Load your sales, promotion and product data, check the validation report, then run the analysis." />
       {datasetId ? (
         <DatasetView key={datasetId} datasetId={datasetId} />
       ) : (
         <>
+          <section className="card"><Stepper current={1} /></section>
           <DropZone />
           <EmptyState title="No dataset yet">Upload your files above to see the column mapping, validation report and row reconciliation. You can also look at <Link to={paths.runs()}>past runs</Link>.</EmptyState>
         </>

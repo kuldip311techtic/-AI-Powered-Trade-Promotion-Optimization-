@@ -1,20 +1,21 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { VerdictChip } from "../components/Badges";
 import { Num } from "../components/MathPanel";
-import { AsyncBoundary, EmptyState, Skeleton } from "../components/States";
-import { fmtShortDate } from "../lib/format";
+import { AsyncBoundary, EmptyState, PageHead, Skeleton } from "../components/States";
+import { fmtInt, fmtShortDate } from "../lib/format";
 import { Link, navigate, paths, setQuery, useLocation } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
 import type { ScorecardRow, Verdict } from "../types";
 
 const VERDICTS: Verdict[] = ["Strong", "Profitable", "Loser"];
 const VERDICT_ORDER: Record<string, number> = { Strong: 0, Profitable: 1, Loser: 2 };
+const PAGE_SIZES = [25, 50, 100];
 
 type SortKey = "event_code" | "product" | "retailer" | "tactic" | "depth" | "start_date" | "lift" | "gross" | "net" | "spend" | "margin" | "roi" | "verdict";
 const ACCESSORS: Record<SortKey, (r: ScorecardRow) => number | string> = {
   event_code: (r) => r.event_code,
-  product: (r) => r.sku,
+  product: (r) => r.product_name || r.sku,
   retailer: (r) => r.retailer,
   tactic: (r) => r.tactic,
   depth: (r) => r.depth.value,
@@ -28,20 +29,21 @@ const ACCESSORS: Record<SortKey, (r: ScorecardRow) => number | string> = {
   verdict: (r) => VERDICT_ORDER[r.verdict] ?? 9,
 };
 
-const COLUMNS: { key: SortKey; label: string; num?: boolean }[] = [
-  { key: "event_code", label: "Event" },
+// width in px; the product column takes whatever is left
+const COLUMNS: { key: SortKey; label: string; num?: boolean; w?: number }[] = [
+  { key: "event_code", label: "Event", w: 92 },
   { key: "product", label: "Product" },
-  { key: "retailer", label: "Retailer" },
-  { key: "tactic", label: "Tactic" },
-  { key: "depth", label: "Depth", num: true },
-  { key: "start_date", label: "Dates" },
-  { key: "lift", label: "Lift", num: true },
-  { key: "gross", label: "Gross units", num: true },
-  { key: "net", label: "Net units", num: true },
-  { key: "spend", label: "Trade spend", num: true },
-  { key: "margin", label: "Incr. margin", num: true },
-  { key: "roi", label: "ROI", num: true },
-  { key: "verdict", label: "Verdict" },
+  { key: "retailer", label: "Retailer", w: 86 },
+  { key: "tactic", label: "Tactic", w: 112 },
+  { key: "depth", label: "Depth", num: true, w: 58 },
+  { key: "start_date", label: "Dates", w: 108 },
+  { key: "lift", label: "Lift", num: true, w: 64 },
+  { key: "gross", label: "Gross units", num: true, w: 84 },
+  { key: "net", label: "Net units", num: true, w: 76 },
+  { key: "spend", label: "Trade spend", num: true, w: 94 },
+  { key: "margin", label: "Incr. margin", num: true, w: 94 },
+  { key: "roi", label: "ROI", num: true, w: 70 },
+  { key: "verdict", label: "Verdict", w: 108 },
 ];
 
 function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
@@ -58,17 +60,31 @@ function Select({ label, value, options, onChange }: { label: string; value: str
   );
 }
 
+function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <span className="filter-chip">
+      {label}
+      <button type="button" onClick={onRemove} aria-label={`Remove filter ${label}`}>&times;</button>
+    </span>
+  );
+}
+
 export function ScorecardScreen({ runId }: { runId: string }) {
   const state = useAsync(() => api.getScorecard(runId), [runId]);
   const { query } = useLocation();
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "roi", dir: "desc" });
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
 
   const f = {
     retailer: query.get("retailer") ?? "",
     sku: query.get("sku") ?? "",
     tactic: query.get("tactic") ?? "",
+    q: query.get("q") ?? "",
     verdicts: (query.get("verdict") ?? "").split(",").filter(Boolean),
   };
+  const [search, setSearch] = useState(f.q);
+  useEffect(() => setSearch(f.q), [f.q]);
 
   const toggleVerdict = (v: Verdict) => {
     const next = f.verdicts.includes(v) ? f.verdicts.filter((x) => x !== v) : [...f.verdicts, v];
@@ -85,12 +101,14 @@ export function ScorecardScreen({ runId }: { runId: string }) {
     [rows],
   );
   const filtered = useMemo(() => {
+    const needle = f.q.trim().toLowerCase();
     const out = rows.filter(
       (r) =>
         (!f.retailer || r.retailer === f.retailer) &&
         (!f.sku || r.sku === f.sku) &&
         (!f.tactic || r.tactic === f.tactic) &&
-        (f.verdicts.length === 0 || f.verdicts.includes(r.verdict)),
+        (f.verdicts.length === 0 || f.verdicts.includes(r.verdict)) &&
+        (!needle || `${r.event_code} ${r.sku} ${r.product_name}`.toLowerCase().includes(needle)),
     );
     const acc = ACCESSORS[sort.key];
     return out.sort((a, b) => {
@@ -100,18 +118,27 @@ export function ScorecardScreen({ runId }: { runId: string }) {
       return sort.dir === "asc" ? c : -c;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, f.retailer, f.sku, f.tactic, f.verdicts.join(","), sort]);
+  }, [rows, f.retailer, f.sku, f.tactic, f.q, f.verdicts.join(","), sort]);
 
-  const hasFilter = !!(f.retailer || f.sku || f.tactic || f.verdicts.length);
-  const clear = () => setQuery({ retailer: null, sku: null, tactic: null, verdict: null });
+  const filterKey = `${f.retailer}|${f.sku}|${f.tactic}|${f.q}|${f.verdicts.join(",")}`;
+  useEffect(() => setPage(0), [filterKey, sort, pageSize]);
+
+  const hasFilter = !!(f.retailer || f.sku || f.tactic || f.q || f.verdicts.length);
+  const clear = () => setQuery({ retailer: null, sku: null, tactic: null, verdict: null, q: null });
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const cur = Math.min(page, pageCount - 1);
+  const from = filtered.length === 0 ? 0 : cur * pageSize + 1;
+  const to = Math.min(filtered.length, (cur + 1) * pageSize);
+  const visible = filtered.slice(cur * pageSize, (cur + 1) * pageSize);
 
   return (
     <div className="stack">
-      <h1>Event scorecard</h1>
+      <PageHead title="Event scorecard" sub="One row per promotion event: lift, trade spend, incremental margin and ROI. Click a number for the math, a row to open the event." />
       <AsyncBoundary
         state={state}
         errorTitle="Could not load the scorecard"
-        skeleton={<Skeleton rows={10} height={22} label="Loading the scorecard" />}
+        skeleton={<Skeleton rows={12} height={26} label="Loading the scorecard" />}
         isEmpty={(d) => d.rows.length === 0}
         empty={
           <EmptyState title="No events in this run" action={<Link to={paths.upload()} className="btn">Upload data</Link>}>
@@ -120,8 +147,20 @@ export function ScorecardScreen({ runId }: { runId: string }) {
         }
       >
         {() => (
-          <section className="card">
-            <div className="filters" role="group" aria-label="Filters">
+          <section className="card flush" aria-label="Events">
+            <div className="sc-toolbar" role="group" aria-label="Filters">
+              <label className="field search">
+                <span>Search</span>
+                <input
+                  type="search"
+                  value={search}
+                  placeholder="SKU, product or event code"
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setQuery({ q: e.target.value });
+                  }}
+                />
+              </label>
               <Select label="Retailer" value={f.retailer} options={opts.retailer} onChange={(v) => setQuery({ retailer: v })} />
               <Select label="SKU" value={f.sku} options={opts.sku} onChange={(v) => setQuery({ sku: v })} />
               <Select label="Tactic" value={f.tactic} options={opts.tactic} onChange={(v) => setQuery({ tactic: v })} />
@@ -138,65 +177,104 @@ export function ScorecardScreen({ runId }: { runId: string }) {
                   })}
                 </div>
               </div>
-              {hasFilter && (
-                <button type="button" className="btn btn-small" onClick={clear}>Clear filters</button>
-              )}
+              <span className="spacer" />
+              <p className="muted sc-count" role="status" data-testid="row-count">
+                Showing {fmtInt(from)}-{fmtInt(to)} of {fmtInt(filtered.length)} events
+                {filtered.length !== rows.length && ` (${fmtInt(rows.length)} in this run)`}
+              </p>
             </div>
-            <p className="muted small" role="status" data-testid="row-count">
-              Showing {filtered.length} of {rows.length} events. Click a column heading to sort, a number for the math, a row to open the event.
-            </p>
-            {filtered.length === 0 ? (
-              <EmptyState title="No events match these filters" action={<button type="button" className="btn" onClick={clear}>Clear filters</button>}>
-                Try removing a filter, or pick a different retailer, SKU, tactic or verdict.
-              </EmptyState>
-            ) : (
-              <div className="table-wrap">
-                <table className="table table-dense" data-testid="scorecard-table">
-                  <thead>
-                    <tr>
-                      {COLUMNS.map((c) => (
-                        <th key={c.key} scope="col" className={c.num ? "r" : ""} aria-sort={sort.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
-                          <button
-                            type="button"
-                            className="sort-btn"
-                            onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key && s.dir === "desc" ? "asc" : "desc" }))}
-                          >
-                            {c.label}
-                            <span aria-hidden="true" className="sort-ind">{sort.key === c.key ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}</span>
-                          </button>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((r) => (
-                      <tr key={r.event_id} className="clickable" onClick={() => navigate(paths.event(runId, r.event_id))}>
-                        <th scope="row" className="nowrap">
-                          <Link to={paths.event(runId, r.event_id)} className="strong-link" onClick={(e) => e.stopPropagation()}>
-                            {r.event_code}
-                          </Link>
-                          {r.flags.length > 0 && <span className="flag-dot" title={r.flags.join("; ")} aria-label={`${r.flags.length} data flag${r.flags.length > 1 ? "s" : ""}: ${r.flags.join("; ")}`}> &#9873;</span>}
-                        </th>
-                        <td>
-                          <div>{r.product_name}</div>
-                          <div className="muted small">{r.sku} &middot; {r.subcategory}</div>
-                        </td>
-                        <td>{r.retailer}</td>
-                        <td>{r.tactic}</td>
-                        <td className="r"><Num metric={r.depth} /></td>
-                        <td className="nowrap">{fmtShortDate(r.start_date)} to {fmtShortDate(r.end_date)} <span className="muted small">({r.n_weeks}w)</span></td>
-                        <td className="r"><Num metric={r.lift_pct} /></td>
-                        <td className="r"><Num metric={r.gross_incremental_units} /></td>
-                        <td className="r"><Num metric={r.net_units} /></td>
-                        <td className="r"><Num metric={r.trade_spend} /></td>
-                        <td className="r"><Num metric={r.incremental_margin} /></td>
-                        <td className="r"><Num metric={r.roi} /></td>
-                        <td><VerdictChip verdict={r.verdict} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            {hasFilter && (
+              <div className="sc-active" aria-label="Active filters">
+                <span className="muted small">Filtered by</span>
+                {f.q && <ActiveChip label={`Search: ${f.q}`} onRemove={() => setQuery({ q: null })} />}
+                {f.retailer && <ActiveChip label={`Retailer: ${f.retailer}`} onRemove={() => setQuery({ retailer: null })} />}
+                {f.sku && <ActiveChip label={`SKU: ${f.sku}`} onRemove={() => setQuery({ sku: null })} />}
+                {f.tactic && <ActiveChip label={`Tactic: ${f.tactic}`} onRemove={() => setQuery({ tactic: null })} />}
+                {f.verdicts.map((v) => (
+                  <ActiveChip key={v} label={`Verdict: ${v}`} onRemove={() => toggleVerdict(v as Verdict)} />
+                ))}
+                <button type="button" className="link-btn" onClick={clear}>Clear all</button>
               </div>
+            )}
+            {filtered.length === 0 ? (
+              <div style={{ padding: 20 }}>
+                <EmptyState title="No events match these filters" action={<button type="button" className="btn" onClick={clear}>Clear all filters</button>}>
+                  Try removing a filter, or pick a different retailer, SKU, tactic or verdict.
+                </EmptyState>
+              </div>
+            ) : (
+              <>
+                <div className="sc-scroll">
+                  <table className="table table-zebra sc-table" data-testid="scorecard-table">
+                    <colgroup>
+                      {COLUMNS.map((c) => (
+                        <col key={c.key} style={c.w ? { width: c.w } : undefined} />
+                      ))}
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        {COLUMNS.map((c) => (
+                          <th key={c.key} scope="col" className={c.num ? "r" : ""} aria-sort={sort.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+                            <button
+                              type="button"
+                              className="sort-btn"
+                              onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key && s.dir === "desc" ? "asc" : "desc" }))}
+                            >
+                              {c.label}
+                              <span aria-hidden="true" className="sort-ind">{sort.key === c.key ? (sort.dir === "asc" ? " ▲" : " ▼") : ""}</span>
+                            </button>
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visible.map((r) => (
+                        <tr key={r.event_id} className="clickable" onClick={() => navigate(paths.event(runId, r.event_id))}>
+                          <th scope="row" className="nowrap" title={r.flags.length ? `Data flags: ${r.flags.join("; ")}` : undefined}>
+                            <Link to={paths.event(runId, r.event_id)} className="strong-link" onClick={(e) => e.stopPropagation()}>
+                              {r.event_code}
+                            </Link>
+                            {r.flags.length > 0 && <span className="flag-dot" aria-label={`${r.flags.length} data flag${r.flags.length > 1 ? "s" : ""}: ${r.flags.join("; ")}`}> &#9873;</span>}
+                          </th>
+                          <td className="cell-prod" title={`${r.product_name} (${r.sku}, ${r.subcategory})`}>
+                            <div className="pn">{r.product_name}</div>
+                            <div className="ps">{r.sku} &middot; {r.subcategory}</div>
+                          </td>
+                          <td title={r.retailer}>{r.retailer}</td>
+                          <td title={r.tactic}>{r.tactic}</td>
+                          <td className="r"><Num metric={r.depth} /></td>
+                          <td className="cell-dates">
+                            <div>{fmtShortDate(r.start_date)} &ndash; {fmtShortDate(r.end_date)}</div>
+                            <div className="d2">{r.n_weeks} week{r.n_weeks === 1 ? "" : "s"}</div>
+                          </td>
+                          <td className="r"><Num metric={r.lift_pct} /></td>
+                          <td className="r"><Num metric={r.gross_incremental_units} /></td>
+                          <td className="r"><Num metric={r.net_units} /></td>
+                          <td className="r"><Num metric={r.trade_spend} /></td>
+                          <td className="r"><Num metric={r.incremental_margin} /></td>
+                          <td className="r roi-cell"><Num metric={r.roi} /></td>
+                          <td><VerdictChip verdict={r.verdict} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="pager">
+                  <label className="pg-ctrl small muted">
+                    Rows per page
+                    <select value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Rows per page">
+                      {PAGE_SIZES.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="pg-ctrl">
+                    <span className="small muted">Page {cur + 1} of {pageCount}</span>
+                    <button type="button" className="btn btn-small" disabled={cur === 0} onClick={() => setPage(cur - 1)}>&larr; Previous</button>
+                    <button type="button" className="btn btn-small" disabled={cur >= pageCount - 1} onClick={() => setPage(cur + 1)}>Next &rarr;</button>
+                  </div>
+                </div>
+              </>
             )}
           </section>
         )}

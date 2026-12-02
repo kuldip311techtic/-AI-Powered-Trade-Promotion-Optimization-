@@ -4,7 +4,7 @@ import { VerdictChip } from "../components/Badges";
 import { WaterfallChart } from "../components/charts/WaterfallChart";
 import { WeeklyChart } from "../components/charts/WeeklyChart";
 import { Num, RunContext, useMath } from "../components/MathPanel";
-import { AsyncBoundary, EmptyState, ErrorState, Skeleton, SkeletonTiles } from "../components/States";
+import { AsyncBoundary, EmptyState, ErrorState, PageHead, Skeleton, SkeletonTiles } from "../components/States";
 import { formatValue, fmtDate } from "../lib/format";
 import { Link, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
@@ -87,16 +87,16 @@ const CONF_TITLE = "Pair confidence (0 to 1). No separate fact yet: open Units l
 function Detail({ e }: { e: EventDetail }) {
   const { open } = useMath();
   const m = e.metrics;
-  const tiles: Metric[] = [m.baseline_units, m.gross_incremental_units, m.lift_pct, m.post_promo_dip_units, m.cannibalized_units, m.net_units, m.trade_spend, m.incremental_margin, m.roi];
+  const tiles: Metric[] = [m.baseline_units, m.gross_incremental_units, m.lift_pct, m.post_promo_dip_units, m.cannibalized_units, m.net_units, m.trade_spend, m.incremental_margin];
   return (
     <>
       <section className="card">
-        <div className="row between wrap">
+        <div className="row between wrap" style={{ marginBottom: 16, alignItems: "flex-start" }}>
           <div>
             <h2 className="event-title">
               {e.event_code} <span className="muted">&middot; {e.sku} at {e.retailer}</span>
             </h2>
-            <p className="muted">
+            <p className="muted" style={{ margin: "4px 0 0" }}>
               {e.tactic}
               {e.tactic_raw && e.tactic_raw !== e.tactic ? ` (source label "${e.tactic_raw}")` : ""} &middot; {fmtDate(e.start_date)} to {fmtDate(e.end_date)}
             </p>
@@ -109,13 +109,20 @@ function Detail({ e }: { e: EventDetail }) {
             </button>
           </div>
         </div>
-        <div className="tiles tiles-9" data-testid="event-metrics">
-          {tiles.map((t) => (
-            <div className="tile" key={t.fact_id}>
-              <div className="tile-label">{t.label}</div>
-              <div className="tile-value sm"><Num metric={t} /></div>
-            </div>
-          ))}
+        <div className="event-top" data-testid="event-metrics">
+          <div className="roi-tile">
+            <div className="tile-label">{m.roi.label}</div>
+            <div className="tile-value"><Num metric={m.roi} /></div>
+            <VerdictChip verdict={e.verdict} />
+          </div>
+          <div className="tiles tiles-9">
+            {tiles.map((t) => (
+              <div className="tile" key={t.fact_id}>
+                <div className="tile-label">{t.label}</div>
+                <div className="tile-value sm"><Num metric={t} /></div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -206,7 +213,7 @@ export function EventDetailScreen({ runId, eventId }: { runId: string; eventId: 
   return (
     <div className="stack">
       <p className="breadcrumb"><Link to={paths.scorecard(runId)}>&larr; Back to the scorecard</Link></p>
-      <h1>Event detail</h1>
+      <PageHead title="Event detail" sub="Baseline, lift, cannibalization and ROI for one promotion event." />
       <AsyncBoundary
         state={state}
         errorTitle="Could not load the event"

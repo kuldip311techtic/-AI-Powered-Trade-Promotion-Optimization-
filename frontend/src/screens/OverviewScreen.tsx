@@ -1,18 +1,19 @@
 import { api } from "../api";
-import { ActionChip, ConfidenceBadge, GroundingBadge, RuleChip, SourceBadge, StatusBadge, VerdictChip } from "../components/Badges";
+import { GroundingBadge, SourceBadge, StatusBadge, VerdictChip } from "../components/Badges";
 import { TacticChart } from "../components/charts/TacticChart";
 import { FactChip, FactNum, Num } from "../components/MathPanel";
-import { AsyncBoundary, EmptyState, Skeleton, SkeletonTiles } from "../components/States";
+import { AsyncBoundary, EmptyState, PageHead, Skeleton, SkeletonTiles } from "../components/States";
 import { tacticEventsFact, verdictCountFact } from "../lib/factIds";
 import { fmtDateTime, fmtDuration } from "../lib/format";
 import { Link, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
 import type { ExecutiveSummary, Metric, ScorecardRow, Verdict } from "../types";
+import { ActionPill, ConfidenceDots } from "./RecommendationsScreen";
 
 export function ExecSummaryCard({ summary, title = "Executive summary" }: { summary: ExecutiveSummary; title?: string }) {
   return (
-    <section className="card" aria-labelledby="exec-h" data-testid="exec-summary">
-      <div className="row between wrap">
+    <section className="card hero-card" aria-labelledby="exec-h" data-testid="exec-summary">
+      <div className="card-head">
         <h2 id="exec-h">{title}</h2>
         <div className="row gap-s">
           <SourceBadge source={summary.source} />
@@ -49,12 +50,15 @@ function EventList({ rows, runId }: { rows: ScorecardRow[]; runId: string }) {
       {rows.map((r) => (
         <li key={r.event_id}>
           <div className="el-main">
-            <Link to={paths.event(runId, r.event_id)} className="strong-link">
-              {r.event_code}
-            </Link>{" "}
-            <span className="muted">
-              {r.product_name} &middot; {r.retailer} &middot; {r.tactic} <Num metric={r.depth} />
-            </span>
+            <p className="el-line">
+              <Link to={paths.event(runId, r.event_id)} className="strong-link">
+                {r.event_code}
+              </Link>{" "}
+              <span title={r.product_name}>{r.product_name}</span>
+            </p>
+            <p className="el-line muted small">
+              {r.retailer} &middot; {r.tactic} &middot; depth <Num metric={r.depth} />
+            </p>
           </div>
           <div className="el-side">
             <Num metric={r.roi} /> <VerdictChip verdict={r.verdict} />
@@ -65,6 +69,8 @@ function EventList({ rows, runId }: { rows: ScorecardRow[]; runId: string }) {
   );
 }
 
+const VERDICT_LIST: Verdict[] = ["Strong", "Profitable", "Loser"];
+
 export function OverviewScreen({ runId }: { runId: string }) {
   const overview = useAsync(() => api.getRun(runId), [runId]);
   const tactics = useAsync(() => api.getTactics(runId), [runId]);
@@ -72,7 +78,23 @@ export function OverviewScreen({ runId }: { runId: string }) {
 
   return (
     <div className="stack">
-      <h1>Overview</h1>
+      <PageHead
+        title="Overview"
+        sub="How this set of promotions performed, and what to do about it."
+        meta={
+          overview.data ? (
+            <>
+              <strong>{overview.data.run.dataset_name}</strong>
+              <StatusBadge status={overview.data.run.status} />
+              <span>{fmtDateTime(overview.data.run.created_at)}</span>
+              <span className="sep">&middot;</span>
+              <span>engine {overview.data.run.engine_version}</span>
+              <span className="sep">&middot;</span>
+              <span title="Run bookkeeping, not an analysis result">{fmtDuration(overview.data.run.duration_s)}</span>
+            </>
+          ) : undefined
+        }
+      />
       <AsyncBoundary
         state={overview}
         errorTitle="Could not load the run"
@@ -85,63 +107,80 @@ export function OverviewScreen({ runId }: { runId: string }) {
           </EmptyState>
         }
       >
-        {(o) => (
-          <>
-            <p className="muted run-line">
-              {o.run.dataset_name} &middot; <StatusBadge status={o.run.status} /> &middot; {fmtDateTime(o.run.created_at)} &middot; engine {o.run.engine_version} &middot;{" "}
-              <span title="Run bookkeeping, not an analysis result">{fmtDuration(o.run.duration_s)}</span>
-            </p>
-            <div className="tiles" data-testid="kpis">
-              <Tile metric={o.headline.trade_spend} hint="Total trade spend" />
-              <Tile metric={o.headline.incremental_margin} hint="Total incremental margin" />
-              <Tile metric={o.headline.roi} hint="Portfolio ROI" />
-              <Tile metric={o.headline.n_events} hint="Events analysed" />
-            </div>
-            <section className="card" aria-labelledby="verd-h">
-              <h2 id="verd-h">Verdicts</h2>
-              <div className="verdict-row">
-                {(["Strong", "Profitable", "Loser"] as Verdict[]).map((v) => (
-                  <div key={v} className="verdict-count" data-testid={`verdict-${v}`}>
-                    <span className="vc-n">
-                      <FactNum factId={verdictCountFact(v)} label={`${v} events`} value={o.verdict_counts[v] ?? 0} unit="count" />
-                    </span>
-                    <VerdictChip verdict={v} />
-                    <Link to={paths.scorecard(runId, `verdict=${v}`)} className="small" title={`Show ${v} events in the scorecard`}>
-                      View events &rarr;
-                    </Link>
-                  </div>
-                ))}
-              </div>
-              <p className="muted small">Strong: ROI 50% or more. Profitable: 0% to 50%. Loser: below 0%. Click a count for the math, or "View events" to see those events in the scorecard.</p>
-            </section>
-            {o.executive_summary ? (
-              <ExecSummaryCard summary={o.executive_summary} />
-            ) : (
-              <EmptyState title="No executive summary">The narrative step produced no summary for this run.</EmptyState>
-            )}
-            {o.top_recommendations.length > 0 && (
-              <section className="card" aria-labelledby="top-rec-h">
-                <div className="row between">
-                  <h2 id="top-rec-h">Top recommendations</h2>
-                  <Link to={paths.recommendations(runId)}>All recommendations &rarr;</Link>
+        {(o) => {
+          const counts = VERDICT_LIST.map((v) => ({ v, n: o.verdict_counts[v] ?? 0 }));
+          const total = counts.reduce((a, c) => a + c.n, 0);
+          return (
+            <>
+              <div className="hero-row" data-testid="kpis">
+                <div className="hero-tile">
+                  <div className="tile-label">{o.headline.roi?.label ?? "Portfolio ROI"}</div>
+                  <div className="tile-value">{o.headline.roi ? <Num metric={o.headline.roi} /> : <span>-</span>}</div>
+                  <p className="hero-note">Return on trade spend across every event in this run. Click the number for the math.</p>
                 </div>
-                <ol className="event-list">
-                  {o.top_recommendations.map((c) => (
-                    <li key={c.rank}>
-                      <div className="el-main">
-                        <RuleChip rule={c.rule_id} /> <ActionChip rule={c.rule_id} /> <strong>{c.title}</strong>
-                        <div className="muted small">{c.expected_impact}</div>
-                      </div>
-                      <div className="el-side">
-                        <ConfidenceBadge confidence={c.confidence} />
-                      </div>
-                    </li>
+                <Tile metric={o.headline.trade_spend} hint="Total trade spend" />
+                <Tile metric={o.headline.incremental_margin} hint="Total incremental margin" />
+                <Tile metric={o.headline.n_events} hint="Events analysed" />
+              </div>
+
+              <section className="card" aria-labelledby="verd-h">
+                <div className="card-head">
+                  <h2 id="verd-h">Verdicts</h2>
+                  <span className="muted small">Strong: ROI 50% or more. Profitable: 0% to 50%. Loser: below 0%.</span>
+                </div>
+                {total > 0 && (
+                  <div className="vbar" role="group" aria-label="Events by verdict. Select a segment to see those events in the scorecard.">
+                    {counts.filter((c) => c.n > 0).map(({ v, n }) => (
+                      <Link key={v} to={paths.scorecard(runId, `verdict=${v}`)} className={`seg-${v}`} style={{ flexGrow: n, flexBasis: 0 }} title={`Show ${v} events in the scorecard`} aria-label={`Show ${v} events in the scorecard`} />
+                    ))}
+                  </div>
+                )}
+                <div className="verdict-row">
+                  {counts.map(({ v, n }) => (
+                    <div key={v} className="verdict-count" data-testid={`verdict-${v}`}>
+                      <span className="vc-n">
+                        <FactNum factId={verdictCountFact(v)} label={`${v} events`} value={n} unit="count" />
+                      </span>
+                      <VerdictChip verdict={v} />
+                      <Link to={paths.scorecard(runId, `verdict=${v}`)} className="small vc-link" title={`Show ${v} events in the scorecard`}>
+                        View events &rarr;
+                      </Link>
+                    </div>
                   ))}
-                </ol>
+                </div>
               </section>
-            )}
-          </>
-        )}
+
+              {o.executive_summary ? (
+                <ExecSummaryCard summary={o.executive_summary} />
+              ) : (
+                <EmptyState title="No executive summary">The narrative step produced no summary for this run.</EmptyState>
+              )}
+
+              {o.top_recommendations.length > 0 && (
+                <section className="card" aria-labelledby="top-rec-h">
+                  <div className="card-head">
+                    <h2 id="top-rec-h">Top recommendations</h2>
+                    <Link to={paths.recommendations(runId)}>All recommendations &rarr;</Link>
+                  </div>
+                  <ol className="event-list top-recs">
+                    {o.top_recommendations.map((c) => (
+                      <li key={c.rank}>
+                        <div className="el-main">
+                          <span><ActionPill rule={c.rule_id} /></span>
+                          <span className="el-title">{c.title}</span>
+                          <span className="muted small">{c.expected_impact}</span>
+                        </div>
+                        <div className="el-side">
+                          <ConfidenceDots confidence={c.confidence} />
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
+            </>
+          );
+        }}
       </AsyncBoundary>
 
       <section className="card" aria-labelledby="tac-h">
@@ -159,7 +198,7 @@ export function OverviewScreen({ runId }: { runId: string }) {
               <details className="table-view">
                 <summary>Table view of the chart (keyboard accessible)</summary>
                 <div className="table-wrap">
-                  <table className="table">
+                  <table className="table table-zebra">
                     <thead>
                       <tr>
                         <th scope="col">Subcategory</th>

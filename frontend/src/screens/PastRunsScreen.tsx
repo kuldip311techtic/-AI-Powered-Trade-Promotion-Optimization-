@@ -1,6 +1,6 @@
 import { api } from "../api";
 import { StatusBadge } from "../components/Badges";
-import { AsyncBoundary, EmptyState, Skeleton } from "../components/States";
+import { AsyncBoundary, EmptyState, PageHead, Skeleton } from "../components/States";
 import { fmtDateTime, fmtDuration, fmtInt, fmtUsd } from "../lib/format";
 import { Link, navigate, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
@@ -12,7 +12,7 @@ export function PastRunsScreen() {
   const state = useAsync(() => api.listRuns(), []);
   return (
     <div className="stack">
-      <h1>Past runs</h1>
+      <PageHead title="Past runs" sub="Every analysis run on this workspace. Click a run to open its Overview." />
       <AsyncBoundary
         state={state}
         errorTitle="Could not load past runs"
@@ -25,10 +25,9 @@ export function PastRunsScreen() {
         }
       >
         {(d) => (
-          <section className="card">
-            <p className="muted small">Click a run to open its Overview.</p>
+          <section className="card flush">
             <div className="table-wrap">
-              <table className="table" data-testid="runs-table">
+              <table className="table table-zebra" data-testid="runs-table">
                 <thead>
                   <tr>
                     <th scope="col">Dataset</th>

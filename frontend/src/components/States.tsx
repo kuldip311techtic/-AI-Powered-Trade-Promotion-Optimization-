@@ -37,6 +37,37 @@ export function SkeletonTiles({ n = 4 }: { n?: number }) {
   );
 }
 
+/** Placeholder cards shaped like recommendation cards. */
+export function SkeletonCards({ n = 6 }: { n?: number }) {
+  return (
+    <div className="rec-grid" role="status" aria-busy="true" data-testid="loading">
+      <span className="sr-only">Loading</span>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="skeleton-card" aria-hidden="true">
+          <div className="skeleton-bar" style={{ height: 14, width: "45%" }} />
+          <div className="skeleton-bar" style={{ height: 22, width: "90%" }} />
+          <div className="skeleton-bar" style={{ height: 14, width: "100%" }} />
+          <div className="skeleton-bar" style={{ height: 14, width: "70%" }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Page title area: h1, optional one-line description and a right-hand slot. */
+export function PageHead({ title, sub, meta, aside }: { title: string; sub?: ReactNode; meta?: ReactNode; aside?: ReactNode }) {
+  return (
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        {sub && <p className="sub">{sub}</p>}
+        {meta && <div className="meta">{meta}</div>}
+      </div>
+      {aside}
+    </div>
+  );
+}
+
 export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="state state-empty" data-testid="empty">

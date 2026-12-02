@@ -46,8 +46,7 @@ test("5-step demo path on the messy workbook", async ({ page }) => {
     await expect(page.locator("select").first()).not.toHaveValue("");
     // nothing is computed until Run analysis
     await page.getByRole("button", { name: /run analysis/i }).click();
-    await expect(page.getByTestId("run-done")).toBeVisible();
-    await page.getByTestId("run-done").getByRole("link").first().click();
+    // the UI shows a progress state, then opens the Overview by itself when the run completes
     await expect(page.getByTestId("kpis")).toBeVisible();
     runHref = new URL(page.url()).hash; // #/runs/<id>
   });
@@ -115,7 +114,7 @@ test("5-step demo path on the messy workbook", async ({ page }) => {
     await page.goto(`/${runHref}/recommendations`);
     const cards = page.getByTestId("rec-card");
     await expect(cards.first()).toBeVisible();
-    await expect(page.getByTestId("mode-line")).toContainText("template");
+    await expect(page.getByTestId("mode-line")).toContainText("Standard wording"); // no API key in e2e: template mode
     await expect(page.locator(`[data-testid=rec-card][data-rule=R1]`).first()).toContainText("Stop");
     await expect(page.locator(`[data-testid=rec-card][data-rule=R3]`).first()).toContainText("Switch");
     expect(await cards.count()).toBeLessThanOrEqual(10);
