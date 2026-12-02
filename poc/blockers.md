@@ -1,0 +1,15 @@
+# Blockers
+
+Things that cannot be done without the client, a third party or the user.
+
+| Blocker | Why it matters | Owner | Status |
+|---|---|---|---|
+| `poc/source/scope.pdf` is not in the repo | `CLAUDE.md` says the PDF wins on any conflict. Part B of the review (page-by-page spec coverage, pages 1-16) cannot be done against the PDF; `poc/spec_coverage.md` is built from `CLAUDE.md` and marked as such | User | Open |
+| No `ANTHROPIC_API_KEY` | The live LLM path (prompt, strict JSON, grounding retry) has only run against fake transports; S6 was scored in template mode. LLM cost per run is an estimate | User | Open |
+| Local Postgres credentials | Postgres is running on this machine but `DATABASE_URL` (user, password, database name) is not set, so every test and eval ran on SQLite. Run `make env`, edit `.env`, `make db-create`, `make db-check`, then `make test` with `TEST_DATABASE_URL` to confirm | User | Open |
+| LLM pricing in `llm.pricing_usd_per_mtok` is a placeholder | Cost per run (S7) is only as good as this number | User | Open |
+| No real client dataset | All scores are SYNTHETIC. S3 and S5 targets cannot be met on the synthetic data (noise ceiling) and must be re-confirmed on real data | Client | Open |
+| No domain expert | S8 (>= 8/10 cards useful) needs a real revenue manager; it is never computed from ground truth | Client | Open |
+| Security sign-off (auth, billing, admin, teams, data handling) is deferred | No real client data may be loaded until this is closed | Client / Techtic security | Open |
+| Zero data retention for LLM calls | `llm.zero_retention` is a documentation flag only: ZDR is an org-level Anthropic agreement, not a request parameter. Needed before real data is sent | Techtic / Anthropic account owner | Open |
+| LibreOffice needed for the hand-check | `make eval` recalculates `eval/hand_check.xlsx` with LibreOffice headless (found on this machine). Machines without it cannot run the hand-check | Dev machine setup | Info |

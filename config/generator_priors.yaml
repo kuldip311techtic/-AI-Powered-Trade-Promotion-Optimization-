@@ -1,0 +1,158 @@
+# Priors for the synthetic data generator. Seeds draw their parameters from these.
+# The generator never imports app code or app config: truth must stay independent of the engine.
+brand: SproutSnacks
+calendar:
+  first_week_ending: 2023-01-07   # a Saturday
+  n_weeks: 104
+retailers:
+  - {name: Mass A,    size: 1.6, price_factor: 1.00, lift_mult: 1.00, promo_weight: 1.3}
+  - {name: Grocery B, size: 1.0, price_factor: 1.04, lift_mult: 1.10, promo_weight: 1.0}
+  - {name: Grocery C, size: 0.7, price_factor: 1.05, lift_mult: 1.00, promo_weight: 0.8}
+  - {name: Club D,    size: 1.3, price_factor: 0.92, lift_mult: 1.20, promo_weight: 0.9}
+subcategories:
+  Fruit Snacks:
+    scale: 1.0
+    price_range: [3.29, 4.79]
+    cogs_frac_range: [0.44, 0.58]
+    elasticity_range: [-2.2, -1.2]
+    pack_size: 10 ct
+    names: [Berry Bites, Tropical Twists, Apple Rings, Citrus Pops, Orchard Medley]
+    season_amp:      # [mean, sd] of the log-effect at the peak of each seasonal bump
+      back_to_school: [0.22, 0.05]
+      summer_dip:     [-0.10, 0.04]
+      easter:         [0.08, 0.04]
+      halloween:      [0.30, 0.06]
+      thanksgiving:   [0.00, 0.03]
+      christmas:      [0.05, 0.03]
+  Granola Bars:
+    scale: 0.9
+    price_range: [3.99, 5.49]
+    cogs_frac_range: [0.46, 0.60]
+    elasticity_range: [-2.0, -1.0]
+    pack_size: 6 ct
+    names: [Oats and Honey, Choc Chip Crunch, Peanut Butter Crisp, Cranberry Almond, Maple Pecan]
+    season_amp:
+      back_to_school: [0.30, 0.06]
+      summer_dip:     [-0.08, 0.04]
+      easter:         [0.00, 0.03]
+      halloween:      [0.00, 0.03]
+      thanksgiving:   [0.04, 0.03]
+      christmas:      [0.06, 0.03]
+  Cheese Crackers:
+    scale: 1.2
+    price_range: [2.99, 4.29]
+    cogs_frac_range: [0.45, 0.59]
+    elasticity_range: [-2.4, -1.3]
+    pack_size: 7 oz
+    names: [Cheddar Stars, White Cheddar Rounds, Pizza Cheese Bites, Jalapeno Cheese Sticks]
+    season_amp:
+      back_to_school: [0.12, 0.04]
+      summer_dip:     [-0.05, 0.03]
+      easter:         [0.05, 0.03]
+      halloween:      [0.04, 0.03]
+      thanksgiving:   [0.16, 0.05]
+      christmas:      [0.28, 0.06]
+  Veggie Puffs:
+    scale: 0.6
+    price_range: [3.49, 4.99]
+    cogs_frac_range: [0.47, 0.61]
+    elasticity_range: [-2.1, -1.1]
+    pack_size: 4 oz
+    names: [Garden Puffs, Sweet Potato Puffs, Spinach Pops, Beet Crunch]
+    season_amp:
+      back_to_school: [0.06, 0.03]
+      summer_dip:     [-0.12, 0.04]
+      easter:         [0.14, 0.05]
+      halloween:      [0.00, 0.03]
+      thanksgiving:   [0.03, 0.03]
+      christmas:      [0.04, 0.03]
+base_units: 300            # weekly units for scale 1.0 x retailer size 1.0
+trend_annual: [0.02, 0.05] # mean, sd of annual log-growth per series
+acv:
+  start_range: [0.55, 0.95]
+  share_with_steps: 0.28
+  step_delta_range: [-0.20, 0.15]
+regular_price:
+  share_with_step: 0.40
+  step_range: [0.03, 0.08]
+  share_with_second_step: 0.10
+noise_sigma_range: [0.08, 0.15]
+events:
+  count_range: [150, 200]
+  duration_weights: {1: 0.25, 2: 0.45, 3: 0.20, 4: 0.10}
+  min_gap_weeks: 3          # weeks between one event's last week and the next event's first week (>= post-promo dip window + 1)
+  first_start_week: 10
+  last_end_week: 101
+  max_per_series: 5
+  preferred_tactic_share: 0.75
+  start_offset_probs: [0.70, 0.12, 0.10, 0.08]   # days after Sunday (0..3) the promo starts
+  end_offset_probs:   [0.70, 0.12, 0.10, 0.08]   # days before Saturday (0..3) the promo ends
+  depth_curve_tau: 0.15
+  depth_curve_ref: 0.25
+  week_shape: [1.0, 0.85, 0.75, 0.70]
+  sku_mult_sigma: 0.20
+  event_noise_sigma: 0.15
+  lift_prior_sigma: 0.12     # per-seed lognormal redraw of each tactic base lift
+  dip:
+    share_zero: 0.15
+    range: [0.05, 0.40]
+    week_split: [0.6, 0.4]
+  cannibalization:
+    share_zero: 0.25
+    range: [0.05, 0.35]
+    victims_range: [1, 3]
+    max_share_of_victim_baseline: 0.6
+tactics:
+  TPR:
+    usage: 0.35
+    base_lift: 1.60
+    depth: [0.10, 0.25]
+    fee: [0, 0]
+    labels: [TPR, Temporary Price Reduction, Price Cut, TPR]
+  Feature:
+    usage: 0.20
+    base_lift: 2.65
+    depth: [0.12, 0.30]
+    fee: [400, 1300]
+    labels: [Feature, Feat, Ad Feature, Feature]
+  Display:
+    usage: 0.15
+    base_lift: 2.65
+    depth: [0.08, 0.25]
+    fee: [200, 900]
+    labels: [Display, Disp, Display, Display]
+  Feature+Display:
+    usage: 0.15
+    base_lift: 4.40
+    depth: [0.15, 0.35]
+    fee: [700, 2000]
+    labels: [Feature + Display, F&D, Feature+Display, Feature and Display]
+  BOGO:
+    usage: 0.08
+    base_lift: 3.35
+    depth: [0.30, 0.50]
+    fee: [0, 400]
+    labels: [BOGO, Buy One Get One, BOGO, B1G1]
+  Other:
+    usage: 0.07
+    base_lift: 0.85
+    depth: [0.05, 0.20]
+    fee: [0, 500]
+    labels: [Other, Other]
+issues_plan:   # planted data issues per code, identical in dev and test (V1-V12; definitions in poc/poc_brief.md)
+  V1: 3
+  V2: 3
+  V3: 3
+  V4: 2
+  V5: 3
+  V6: 4
+  V7: 3
+  V8: 2
+  V9: 2
+  V10: 2
+  V11: 3
+  V12: 2
+unknown_tactic_labels: [Endcap, Coupon, Sampling]
+truth:
+  roi_strong: 0.5
+  roi_loser: 0.0

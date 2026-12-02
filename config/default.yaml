@@ -1,0 +1,152 @@
+# Default configuration. Tenant overrides live in the tenant_config table (dotted key -> JSON value).
+# Values marked "DEFAULT TO CONFIRM" fill a spec gap and are listed in poc/poc_brief.md.
+
+app:
+  tenant_name: Demo Tenant
+  demo_user_email: demo@example.com
+
+# The database connection is NOT configured here: DATABASE_URL comes from .env / the environment (backend/app/config.py).
+
+storage:
+  backend: local
+  root: storage
+
+ingestion:
+  max_upload_mb: 50
+  week_ending_day: Saturday
+  # DEFAULT TO CONFIRM: a promo date range counts a week as a promo week when it covers >= min_days of its 7 days.
+  week_alignment:
+    rule: majority_days
+    min_days: 4
+  sheet_aliases:
+    sales: [sales, sales data, weekly sales]
+    promotions: [promotions, promos, events, promo events]
+    products: [products, product master, items, sku master]
+  column_aliases:
+    sales:
+      week_ending: [week_ending, week ending, week ending date, we date, week end, week_end_date]
+      sku: [sku, upc, item, item code, sku code, upc/item]
+      retailer: [retailer, customer, account, retailer name]
+      units: [units, unit sales, units sold, qty]
+      avg_price: [avg_price, avg price, avg retail price, average price, price]
+      acv: [acv, acv %, acv pct, distribution]
+    promotions:
+      event_code: [event_code, event id, event, promo id, promo code]
+      sku: [sku, upc, item, item code, sku code, upc/item]
+      retailer: [retailer, customer, account, retailer name]
+      tactic: [tactic, promo type, mechanic, tactic type]
+      start_date: [start_date, start, promo start, start date]
+      end_date: [end_date, end, promo end, end date]
+      discount_per_unit: [discount_per_unit, discount per unit, unit discount, discount $]
+      fixed_fee: [fixed_fee, fixed fee, display fee, fee]
+    products:
+      sku: [sku, upc, item, item code, sku code, upc/item]
+      product_name: [product_name, product name, description, item description, name]
+      subcategory: [subcategory, sub-category, sub category, segment]
+      pack_size: [pack_size, pack size, size]
+      list_price: [list_price, list price, wholesale price, price]
+      unit_cogs: [unit_cogs, unit cogs, cogs, cost, unit cost]
+  tactics: [TPR, Feature, Display, Feature+Display, BOGO, Other]
+  tactic_map:
+    tpr: TPR
+    temporary price reduction: TPR
+    price cut: TPR
+    temp price reduction: TPR
+    feature: Feature
+    feat: Feature
+    ad feature: Feature
+    display: Display
+    disp: Display
+    feature+display: Feature+Display
+    feature + display: Feature+Display
+    feature and display: Feature+Display
+    f&d: Feature+Display
+    f+d: Feature+Display
+    bogo: BOGO
+    buy one get one: BOGO
+    b1g1: BOGO
+    other: Other
+  validation:
+    price_outlier_multiple: 3.0        # V5: price > multiple x series median is flagged
+    stockout_ratio: 0.15               # V6: units < ratio x rolling median of neighbouring weeks
+    stockout_rolling_weeks: 8
+    stockout_min_median_units: 20
+    max_discount_share_of_price: 0.95  # V10: discount_per_unit above this share of regular price is invalid
+
+baseline:
+  fourier_pairs: 3
+  min_clean_weeks: 26
+  post_promo_exclude_weeks: 2
+  fallback_nearest_weeks: 8
+  fallback_min_index_obs: 3          # subcategory seasonal index needs >= this many observations per week-of-year, else 1.0
+  # DEFAULT TO CONFIRM: holiday list for the baseline holiday term.
+  holidays: [new_years, easter, memorial_day, july_4, labor_day, halloween, thanksgiving, christmas]
+  # DEFAULT TO CONFIRM: regular price for depth bands = median non-promo avg_price of the 8 clean weeks before the event.
+  regular_price_basis: median_non_promo_avg_price
+  regular_price_window_weeks: 8
+
+metrics:
+  post_promo_weeks: 2
+  dip_sigma: 1.5
+  noise_band_sigma: 0.5              # cannibalization band; tuned on data/dev (1.5 under-counts total cannibalization by ~45%)
+  noise_band_floor_units: 0.5        # shortfalls below this many units are never counted (guards against zero residual std)
+  regular_price_weeks_before_event: 8
+  roi:
+    strong: 0.5
+    loser: 0.0
+  depth_bands: [0.15, 0.25]          # <=15%, 16-25%, >25%
+  min_events_for_response: 2
+
+cannibalization:
+  # DEFAULT TO CONFIRM: confidence = clip(z / z_full, 0, 1), z = cannibalized units / (residual_std * sqrt(event weeks)).
+  confidence:
+    z_full: 3.0
+  s5_match:
+    min_confidence: 0.33               # tuned on data/dev: precision stays >= 70%; higher cut-offs only lose recall
+    planted_min_share_of_gross: 0.03
+
+rules:
+  top_n: 10
+  shortlist_n: 5
+  shortlist_min_avg_roi: 0.0         # deviation from the brief: never shortlist a combination that lost money on average
+  # DEFAULT TO CONFIRM: R2 frequency cap = max events per sku x retailer in any trailing 52 weeks.
+  frequency_cap_events_per_52_weeks: 4
+  # DEFAULT TO CONFIRM: annual spend at stake = spend of the rule's events in the data window x 52 / window weeks.
+  annualization:
+    method: scale_to_52_weeks
+  R1: {roi_below: 0.0, min_losing_events: 2, last_n_events: 3}
+  R2: {roi_at_least: 0.5, min_events: 2}
+  R3: {min_roi_gap: 0.3, min_events_each: 2}
+  R4: {min_events_each: 2}
+  R5: {cannibalized_share_of_gross: 0.30}
+  R6: {dip_share_of_gross: 0.25, min_weeks_between_events: 4}
+  confidence: {high_min_events: 3, medium_min_events: 2}
+
+llm:
+  model: claude-sonnet-5-5
+  temperature: 0.2
+  max_tokens: 4096
+  retries_on_grounding_failure: 1
+  zero_retention: true               # documentation flag: ZDR is an org-level Anthropic agreement, not a request parameter; nothing identifying is sent
+  # DEFAULT TO CONFIRM: pricing used for the llm_call cost estimate (USD per million tokens).
+  pricing_usd_per_mtok: {input: 3.0, output: 15.0}
+  prompts:
+    narrative_system: |
+      You write recommendations for a CPG revenue manager. Plain English, one action per card.
+      Use ONLY the facts and rule candidates provided. Never add or change an action.
+      Cite fact_ids from the provided facts for every number. Money in $, percentages to 1 decimal.
+      Say "low evidence" when confidence is Low. Do not claim causes the data does not show.
+      Reply with strict JSON only.
+    narrative_output_format: |
+      Return ONE JSON object and nothing else (no markdown, no code fences):
+      {"executive_summary": {"text": str, "fact_ids": [str]},
+       "cards": [{"rule_id": str, "title": str, "action": str, "why": str, "expected_impact": str, "fact_ids": [str], "caveats": [str]}]}
+      Rules: exactly one card per rule candidate, in the same order. "rule_id" and "action" must be copied from the candidate EXACTLY.
+      Every number you write must appear in the "display" field of a fact you list in that card's fact_ids (write it exactly as displayed,
+      percentages to 1 decimal, money with $). Do not use any other number. Only name SKUs, retailers and tactics listed under "dataset".
+      Do not explain causes ("because", "due to"). If confidence is "Low" say "low evidence" in the card and put the candidate caveat in caveats.
+      One action per card. The executive summary is 2-3 sentences for a revenue manager.
+
+eval:
+  # make eval: hand-check workbook vs engine. A metric passes when |workbook - engine| <= max(relative x larger value, absolute).
+  hand_check_tolerance: {relative: 0.01, absolute: 0.01}

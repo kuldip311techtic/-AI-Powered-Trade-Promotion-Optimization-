@@ -1,0 +1,33 @@
+issue_id,code,file,locator,field,handling,rows_affected,affected_event_codes,description
+I001,V1,sales,sku=SS4626;retailer=Club D;week_ending=2023-07-22,units,exclude_row,1,,"duplicate sales row (same sku, retailer, week)"
+I002,V1,sales,sku=SS5068;retailer=Grocery B;week_ending=2023-12-16,units,exclude_row,1,,"duplicate sales row (same sku, retailer, week)"
+I003,V1,sales,sku=SS5835;retailer=Grocery C;week_ending=2023-07-01,units,exclude_row,1,,"duplicate sales row (same sku, retailer, week)"
+I004,V2,sales,sku=SS9786;retailer=Grocery B;week_ending=2023-02-30,week_ending,exclude_row,1,,unparseable or blank week_ending date
+I005,V2,sales,sku=SS2114;retailer=Grocery B;week_ending=(blank),week_ending,exclude_row,1,,unparseable or blank week_ending date
+I006,V2,sales,sku=SS8087;retailer=Grocery C;week_ending=2024-13-07,week_ending,exclude_row,1,,unparseable or blank week_ending date
+I007,V3,sales,sku=SS7940;retailer=Club D;week_ending=2024-05-11,sku,exclude_row,1,,sku not present in products.csv
+I008,V3,sales,sku=SS5538;retailer=Grocery C;week_ending=2024-09-07,sku,exclude_row,1,,sku not present in products.csv
+I009,V4,sales,sku=SS9133;retailer=Grocery B;week_ending=2023-05-13,units,exclude_row,1,,negative units
+I010,V4,sales,sku=SS9786;retailer=Grocery C;week_ending=2024-06-08,units,exclude_row,1,,negative units
+I011,V5,sales,sku=SS2830;retailer=Club D;week_ending=2024-08-24,avg_price,flag_null_price,1,,"missing, zero or outlier avg_price"
+I012,V5,sales,sku=SS5078;retailer=Grocery B;week_ending=2024-01-27,avg_price,flag_null_price,1,,"missing, zero or outlier avg_price"
+I013,V5,sales,sku=SS2114;retailer=Grocery B;week_ending=2023-08-12,avg_price,flag_null_price,1,,"missing, zero or outlier avg_price"
+I014,V6,sales,sku=SS9133;retailer=Grocery C;week_ending=2024-05-25;weeks=3,units,flag_only,3,,stockout window (near-zero units while distribution is unchanged)
+I015,V6,sales,sku=SS4448;retailer=Grocery C;week_ending=2023-02-18;weeks=2,units,flag_only,2,,stockout window (near-zero units while distribution is unchanged)
+I016,V6,sales,sku=SS8527;retailer=Club D;week_ending=2024-10-05;weeks=3,units,flag_only,3,,stockout window (near-zero units while distribution is unchanged)
+I017,V6,sales,sku=SS4626;retailer=Mass A;week_ending=2023-12-30;weeks=2,units,flag_only,2,,stockout window (near-zero units while distribution is unchanged)
+I018,V7,sales,sku=SS7768;retailer=Mass A;week_ending=2024-04-13,week_ending,flag_only,0,,missing week in a series (no row in file)
+I019,V7,sales,sku=SS9786;retailer=Grocery B;week_ending=2024-03-09,week_ending,flag_only,0,,missing week in a series (no row in file)
+I020,V7,sales,sku=SS5078;retailer=Grocery C;week_ending=2023-05-27,week_ending,flag_only,0,,missing week in a series (no row in file)
+I021,V8,promotions,event_code=PR-976442,start_date,auto_fix_swap,1,PR-976442,promotion end_date before start_date
+I022,V8,promotions,event_code=PR-782538,start_date,auto_fix_swap,1,PR-782538,promotion end_date before start_date
+I023,V11,promotions,event_code=PR-721797,tactic,map_to_other_flag,1,PR-721797,tactic label not in the tactic mapping
+I024,V11,promotions,event_code=PR-529640,tactic,map_to_other_flag,1,PR-529640,tactic label not in the tactic mapping
+I025,V11,promotions,event_code=PR-620029,tactic,map_to_other_flag,1,PR-620029,tactic label not in the tactic mapping
+I026,V9,promotions,event_code=PR-260484,start_date,exclude_row,1,PR-251146,overlapping promotions for the same sku and retailer
+I027,V9,promotions,event_code=PR-630095,start_date,exclude_row,1,PR-566647,overlapping promotions for the same sku and retailer
+I028,V10,promotions,event_code=PR-725819,discount_per_unit,exclude_row,1,,invalid discount_per_unit (negative or at/above regular price)
+I029,V10,promotions,event_code=PR-132623,discount_per_unit,exclude_row,1,,invalid discount_per_unit (negative or at/above regular price)
+I030,V3,promotions,event_code=PR-339164;sku=SS3372,sku,exclude_row,1,,sku not present in products.csv
+I031,V12,products,sku=SS6395,unit_cogs,exclude_row,1,,product with missing price or unit_cogs not below list_price
+I032,V12,products,sku=SS3205,list_price,exclude_row,1,,product with missing price or unit_cogs not below list_price

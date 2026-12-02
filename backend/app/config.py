@@ -1,0 +1,97 @@
+"""Two kinds of configuration.
+
+1. `settings` (environment / .env): secrets and deployment values - DATABASE_URL, ANTHROPIC_API_KEY,
+   LLM_MODEL, APP_ENV.
+2. `load_config()` (config/default.yaml deep-merged with tenant_config overrides): thresholds, rules,
+   prompts, defaults.
+"""
+
+from __future__ import annotations
+
+import copy
+import logging
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.db import tenant as tenant_db
+from app.db.models import TenantConfig
+
+logger = logging.getLogger(__name__)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_CONFIG_PATH = PROJECT_ROOT / "config" / "default.yaml"
+ENV_FILE = PROJECT_ROOT / ".env"  # repo-root .env, whatever the working directory is
+SQLITE_FALLBACK_URL = "sqlite:///./poc.db"
+
+
+class Settings(BaseSettings):
+    # Precedence: real environment variables > .env > defaults.
+    model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
+
+    app_name: str = "TPO POC"
+    app_env: Literal["local", "staging", "production"] = "local"
+    database_url: str = ""
+    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    anthropic_api_key: str = ""
+    llm_model: str = ""  # empty = use llm.model from config/default.yaml
+
+    @model_validator(mode="after")
+    def _check_database_url(self) -> Settings:
+        if self.app_env == "local":
+            if not self.database_url:
+                logger.warning(
+                    "Running on SQLite. Set DATABASE_URL in .env to use your local Postgres, "
+                    "then run make db-create."
+                )
+                self.database_url = SQLITE_FALLBACK_URL
+        elif not self.database_url or self.database_url.startswith("sqlite"):
+            raise ValueError(
+                f"APP_ENV={self.app_env} requires DATABASE_URL to be set to a non-SQLite database."
+            )
+        return self
+
+
+settings = Settings()
+
+
+@lru_cache(maxsize=1)
+def _load_default() -> dict:
+    with open(DEFAULT_CONFIG_PATH) as fh:
+        return yaml.safe_load(fh)
+
+
+def default_config() -> dict:
+    return copy.deepcopy(_load_default())
+
+
+def set_path(cfg: dict, dotted: str, value: Any) -> None:
+    parts = dotted.split(".")
+    node = cfg
+    for p in parts[:-1]:
+        node = node.setdefault(p, {})
+    node[parts[-1]] = value
+
+
+def get_path(cfg: dict, dotted: str, default: Any = None) -> Any:
+    node: Any = cfg
+    for p in dotted.split("."):
+        if not isinstance(node, dict) or p not in node:
+            return default
+        node = node[p]
+    return node
+
+
+def load_config(session=None, tenant_id: str | None = None) -> dict:
+    """Return the effective config for a tenant. Without a session, returns the defaults."""
+    cfg = default_config()
+    if session is not None:
+        tid = tenant_id or tenant_db.current_tenant_id()
+        rows = sorted(tenant_db.fetch_all(session, TenantConfig, tid), key=lambda r: (r.created_at, r.id))
+        for row in rows:
+            set_path(cfg, row.key, row.value)
+    return cfg

@@ -1,0 +1,18 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2
+psycopg[binary]
+pydantic-settings
+anthropic
+python-multipart
+httpx
+pytest
+ruff
+# POC-specific: engine, ingestion, eval
+pandas
+numpy
+scipy
+statsmodels
+openpyxl
+pyyaml
+pydantic

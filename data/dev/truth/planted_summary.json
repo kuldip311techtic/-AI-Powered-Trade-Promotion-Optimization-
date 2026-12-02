@@ -1,0 +1,99 @@
+{
+  "seed": 1,
+  "split": "dev",
+  "n_skus": 18,
+  "n_retailers": 4,
+  "n_weeks": 104,
+  "sales_rows_clean": 7488,
+  "sales_rows_in_file": 7493,
+  "promo_rows_in_file": 155,
+  "product_rows_in_file": 20,
+  "n_events": 150,
+  "events_by_tactic": {
+    "TPR": 64,
+    "Feature+Display": 25,
+    "Display": 20,
+    "Feature": 19,
+    "BOGO": 12,
+    "Other": 10
+  },
+  "events_by_verdict": {
+    "Loser": 90,
+    "Profitable": 45,
+    "Strong": 15
+  },
+  "events_dip_ge_25pct_of_gross": 38,
+  "events_cannibal_ge_30pct_of_gross": 9,
+  "events_with_zero_cannibalization": 29,
+  "events_with_zero_dip": 27,
+  "events_less_than_4_weeks_apart": 22,
+  "cannibal_pairs": 237,
+  "series_with_acv_step": 20,
+  "series_with_regular_price_step": 29,
+  "issues_by_code": {
+    "V1": 3,
+    "V10": 2,
+    "V11": 3,
+    "V12": 2,
+    "V2": 3,
+    "V3": 3,
+    "V4": 2,
+    "V5": 3,
+    "V6": 4,
+    "V7": 3,
+    "V8": 2,
+    "V9": 2
+  },
+  "n_issues": 32,
+  "events_touched_by_issue": 7,
+  "parameter_draws": {
+    "tactic_base_lift": {
+      "TPR": 1.6677,
+      "Feature": 2.9246,
+      "Display": 2.7572,
+      "Feature+Display": 3.763,
+      "BOGO": 3.7345,
+      "Other": 0.8968
+    },
+    "retailer_lift_mult": {
+      "Mass A": 0.9683,
+      "Grocery B": 1.139,
+      "Grocery C": 1.0221,
+      "Club D": 1.2214
+    },
+    "season_amp": {
+      "Fruit Snacks": {
+        "back_to_school": 0.2307,
+        "summer_dip": -0.0913,
+        "easter": 0.1647,
+        "halloween": 0.2333,
+        "thanksgiving": -0.0113,
+        "christmas": 0.1113
+      },
+      "Granola Bars": {
+        "back_to_school": 0.3535,
+        "summer_dip": -0.0672,
+        "easter": -0.0245,
+        "halloween": 0.0219,
+        "thanksgiving": 0.025,
+        "christmas": 0.0864
+      },
+      "Cheese Crackers": {
+        "back_to_school": 0.169,
+        "summer_dip": -0.0589,
+        "easter": 0.0257,
+        "halloween": 0.0626,
+        "thanksgiving": 0.1727,
+        "christmas": 0.3338
+      },
+      "Veggie Puffs": {
+        "back_to_school": 0.0734,
+        "summer_dip": -0.1013,
+        "easter": 0.1838,
+        "halloween": 0.0077,
+        "thanksgiving": 0.0272,
+        "christmas": 0.0322
+      }
+    }
+  }
+}
