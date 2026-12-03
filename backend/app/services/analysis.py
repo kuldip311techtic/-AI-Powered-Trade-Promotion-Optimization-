@@ -7,6 +7,7 @@ M3 (rules) and M4 (narrative) are added to this function on their own days. Noth
 
 from __future__ import annotations
 
+import math
 import time
 from datetime import datetime, timezone
 
@@ -55,6 +56,22 @@ FACT_SUFFIX = {
 
 class AnalysisError(RuntimeError):
     pass
+
+
+def _has_value(v) -> bool:
+    """A fact needs a real number: a missing value (NaN / None) is not stored as a finding."""
+    return v is not None and not (isinstance(v, float) and not math.isfinite(v))
+
+
+def _json_safe(v):
+    """NaN and infinity are not valid JSON (PostgreSQL refuses them): make them None."""
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {k: _json_safe(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_json_safe(x) for x in v]
+    return v
 
 
 def failure_message(exc: BaseException, limit: int = 300) -> str:
@@ -250,12 +267,13 @@ def _persist_m2(session: Session, tid: str, run: AnalysisRun, res, promo_ids: di
                 tid,
                 run_id=run.id,
                 fact_id=f.fact_id,
-                value=f.value,
+                value=_json_safe(f.value),
                 unit=f.unit,
                 label=f.label,
-                math=f.math,
+                math=_json_safe(f.math),
             )
             for f in res.findings.itertuples()
+            if _has_value(f.value)
         ]
     )
     return ids
@@ -265,7 +283,7 @@ def _persist_scorecard_facts(session: Session, tid: str, run: AnalysisRun, cfg: 
     """Scorecard-mode facts (the numbers on the page, each with its math). The classic evt:* facts (which use
     the cannibalization-aware formulas) are replaced; the classic fact ids on event rows are cut down to the
     ones that still exist."""
-    rows = scorecard_findings(results, cfg)
+    rows = [f for f in scorecard_findings(results, cfg) if _has_value(f["value"])]
     for f in T.fetch_all(session, Finding, tid, Finding.run_id == run.id, Finding.fact_id.like("evt:%")):
         session.delete(f)
     session.flush()
@@ -276,10 +294,10 @@ def _persist_scorecard_facts(session: Session, tid: str, run: AnalysisRun, cfg: 
                 tid,
                 run_id=run.id,
                 fact_id=f["fact_id"],
-                value=f["value"],
+                value=_json_safe(f["value"]),
                 unit=f["unit"],
                 label=f["label"],
-                math=f["math"],
+                math=_json_safe(f["math"]),
             )
             for f in rows
         ]
@@ -311,12 +329,13 @@ def _persist_m3_m4(session, tid, run, cfg, res, sales, products, transport) -> d
                 tid,
                 run_id=run.id,
                 fact_id=f.fact_id,
-                value=f.value,
+                value=_json_safe(f.value),
                 unit=f.unit,
                 label=f.label,
-                math=f.math,
+                math=_json_safe(f.math),
             )
             for f in rules.findings.itertuples()
+            if _has_value(f.value)
         ]
     )
     facts = {

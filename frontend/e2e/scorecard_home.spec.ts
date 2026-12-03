@@ -176,6 +176,7 @@ test("Scorecard home: upload, ranked table, chart, cuts, readout, math, print", 
     await page.getByTestId("cut-tactic").locator("tbody tr").first().getByRole("button", { name: /^Show the math for average lift / }).click();
     await expect(panel).toBeVisible();
     await page.keyboard.press("Escape");
+    await page.getByTestId("readout").locator("details.cites > summary").first().click(); // chips are collapsed behind "show math"
     await page.getByTestId("readout").locator("button[data-fact-id]").first().click();
     await expect(panel).toBeVisible();
     await expect(page.getByTestId("math-body")).toContainText("Formula");

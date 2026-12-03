@@ -1,3 +1,4 @@
+import fs from "node:fs";
 // The spec's 5-step demo path in SCORECARD mode (the backend default), run against the REAL backend (fresh SQLite,
 // template-mode readout) and the real frontend.
 // Step 1 Upload + validation report -> 2 Run analysis -> 3 Overview -> 4 Scorecard + event detail -> 5 Readout.
@@ -42,7 +43,7 @@ test("5-step demo path on the messy workbook (scorecard mode)", async ({ page })
     await expect(page.getByTestId("runs-table")).toHaveCount(0);
     // the home page is the Scorecard: on a fresh database it is the upload box plus an empty state
     await page.goto("/#/");
-    await expect(page.getByTestId("upload-panel")).toBeVisible();
+    await expect(page.getByTestId("upload-panel")).toHaveCount(0); // upload is its own page now
     await expect(page.getByText("No results yet")).toBeVisible();
     await expect(page.getByTestId("print-btn")).toHaveCount(0);
     // fresh database: no run to show yet
@@ -57,9 +58,13 @@ test("5-step demo path on the messy workbook (scorecard mode)", async ({ page })
   let runHref = "";
 
   await test.step("1. upload: messy workbook and validation report", async () => {
-    await page.goto("/#/upload");
-    await page.getByTestId("file-input").setInputFiles(MESSY);
-    await page.getByRole("button", { name: /upload and validate/i }).click();
+    // the simple Upload page uploads and analyses in one go; the validation report (reconciliation, mapping) is the
+    // dataset page, reached by its id. Upload through the API, then open that page.
+    const api = `http://localhost:${process.env.E2E_API_PORT ?? "8001"}`;
+    const up = await page.request.post(`${api}/api/datasets`, { multipart: { files: fs.createReadStream(MESSY) } });
+    expect(up.ok()).toBeTruthy();
+    const ds = await up.json();
+    await page.goto(`/#/upload/${ds.id}`);
     await expect(page.getByTestId("recon-table")).toBeVisible();
     // Input rows = loaded + excluded, per file (no silent drops)
     for (const [file, input, loaded, excluded] of [["sales", 1251, 1248, 3], ["promotions", 28, 27, 1], ["products", 6, 6, 0]] as const) {

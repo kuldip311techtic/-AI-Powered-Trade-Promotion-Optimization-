@@ -14,13 +14,22 @@ export function ModeProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<AppMode | null>(null);
   useEffect(() => {
     let live = true;
-    api.health().then(
-      (h) => live && setMode(h.mode === "scorecard" ? "scorecard" : "classic"),
-      // API unreachable: fall back to the classic shell; every screen shows its own error state
-      () => live && setMode("classic"),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      api.health().then(
+        (h) => live && setMode(h.mode === "scorecard" ? "scorecard" : "classic"),
+        () => {
+          if (!live) return;
+          // API unreachable: show the classic shell for now (every screen shows its own error state), and keep asking
+          // every 3 seconds so the page switches to the real mode by itself once the backend is up (no hard refresh).
+          setMode((m) => m ?? "classic");
+          timer = setTimeout(ask, 3000);
+        },
+      );
+    ask();
     return () => {
       live = false;
+      if (timer) clearTimeout(timer);
     };
   }, []);
   return <ModeContext.Provider value={{ mode }}>{children}</ModeContext.Provider>;
