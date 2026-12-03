@@ -1,4 +1,54 @@
-# Demo script: AI-Powered Trade Promotion Optimization (POC, about 5 minutes)
+# Demo script: promotion scorecard (about 5 minutes)
+
+The scorecard answers one question for a brand manager: **which of our promotions worked, which lost money, and what should we try next?** All data in this script is **fictional** (`poc/samples/plan_sample.csv`: one retailer, 5 snack SKUs, 52 weeks, 10 promotions with lifts planted at +60%, +40%, +25%, +15% and -5%), so the answers can be checked. The numbers quoted are from that file; wording of the AI readout varies a little from run to run.
+
+**Before the demo:** `make setup`, set `DATABASE_URL` in `.env` (or leave it empty for SQLite), `make db-create`, `make dev`, open http://localhost:5173. Add `OPENAI_API_KEY` (or the Anthropic key) for the AI-written readout; without a key the readout uses the fixed template and says so. For the hosted demo set `TPO_BASIC_AUTH_PASSWORD` and share the password separately. The scorecard is the home page. Check the whole path once before the call: the e2e test `frontend/e2e/demo_path.spec.ts` runs the same clicks.
+
+**Open with one sentence:** "You give us a sales file with your promotion weeks flagged. In under a minute you get every promotion rated Worked, Broke even or Lost money, with the math behind every number."
+
+---
+
+## 1. Upload (30 sec)
+1. On the home page drop `poc/samples/plan_sample.csv` (or `poc/promo_template.xlsx`, which is in your own consumption + TPM layout).
+2. Say what it is: one row per SKU per week, promo weeks flagged, the event's trade spend on its first week, profit per unit.
+3. The page shows the scorecard within seconds (the file is 260 rows; 5 SKUs x 52 weeks finishes well inside the 60-second target).
+4. **Data-quality warnings** sit under the upload. Open them: with this file there are none, and the readout's caveat says one grouping has too little evidence. "If your file has a gap or a bad row, we tell you here and never fail silently." (To show it: remove the `units` column or break a date and re-upload: the message names the column or the rows.)
+
+## 2. The ranked table (1 min)
+1. Read the headline tiles: **10 promotions**, about **2,800 extra units**, average lift **25%**, overall ROI about **1%** (the portfolio roughly breaks even).
+2. The table is ranked by ROI. Top: **P11, Crunch Bar, TPR 20% off: lift 41%, ROI 1.13, Worked**. Bottom: **P31, Oat Cups, TPR 10% off: lift -7%, ROI -1.54, Lost money** (the promotion sold *less* than normal).
+3. Say the verdict rule: Worked above 0.2, Broke even between -0.2 and 0.2, Lost money below -0.2 (set in the config file).
+4. Point at ROI **"needs margin data"** if you upload the file without `unit_margin_usd`: "We never invent a margin; without one we rank by extra units and lift."
+
+## 3. Show the math, then the chart (1.5 min)
+1. Click the **ROI** of P11. The panel shows: ROI = (extra margin - trade spend) / trade spend, with extra margin and spend as clickable inputs. Click **extra margin**: extra units x $1.40 profit per unit. Click **extra units**: sold in the promo weeks - baseline - the dip after. "Every number on this page works like this."
+2. Select **P12** (Crunch Bar, Feature): the **actual vs baseline chart** shows normal sales as a line and the two promo weeks shaded. "The gap above the line inside the shaded weeks is the extra units. Sales after the shading sit at or just under the line: that is the dip we subtract."
+3. Select **P21** (Trail Mix, TPR 15% off): lift 7% against a planted 15%, ROI -0.57, Lost money. "The planted truth was 15%; we recovered it within the plan's 10-point tolerance. The first-principles reason it lost money: we paid a 15% discount on every unit, including the ones that would have sold anyway."
+4. Mention the small **limited baseline** flag: appears when a SKU has under 26 ordinary weeks ("not enough baseline data").
+
+## 4. The cuts and the AI readout (1 min)
+1. **By promo type:** TPR averages 9% lift and loses money (ROI -0.42); Feature + Display lifts 42% and earns (ROI 0.14); BOGO and Display have one event each and are marked **low evidence**.
+2. **By discount depth:** deeper than 25% off returned the most (ROI 0.43); under 15% off lost the most.
+3. **By SKU:** Crunch Bar (SKU-A) and Fruit Chews (SKU-E) worked; Oat Cups did not.
+4. Read the **AI readout**: headline, 3-4 takeaways, 2-3 things to try next, caveats. "The model only writes sentences from these numbers; a checker verifies every figure and unexplained term. If it fails twice we fall back to a fixed template, and the badge tells you which one you are looking at. It never forecasts." Click a number inside it: same show-the-math panel.
+
+## 5. One page to take away (30 sec)
+Click **Print / save as PDF**: the whole scorecard on one page (headline, top events, chart, cuts, readout, caveats). "This is what goes into the follow-up email."
+
+---
+
+## Hand-offs and honest limits
+- `poc/calculation_note.md`: one page in plain English on how every number is made. Give it to the brand manager.
+- `poc/promo_template.xlsx`: the input template in your consumption + TPM layout (works as a sample too). `poc/samples/plan_sample.csv`: the one-file layout.
+- `poc/scorecard_coverage.md`: every item in the Developer Plan marked Done / Missing / Deferred.
+- We ran the planted-lift, hold-out, sanity, guardrail and speed tests from the plan (`backend/tests/test_plan_scorecard.py`). On fictional data a test says how the method behaves, not how it will behave on your data: that is the next step.
+
+## The ask
+"Send us one extract: weekly units and revenue by SKU for 1 year or more, which weeks were promotions, each promotion's type, depth and total trade spend, and profit per unit. We will return this page for your data and walk through the three promotions you are most unsure about."
+
+---
+
+# Appendix: classic-mode demo (`mode: classic`, the original R1-R6 pipeline)
 
 All data is **synthetic** (the "Synthetic demo data" banner is on every screen). Before the demo: `make setup`, set `DATABASE_URL` in `.env` (or leave it empty to use SQLite), `make db-create`, then `make dev` and open http://localhost:5173. Spend about 1 minute on each of steps 1 to 4 and 30 seconds on step 5; skip the optional bullets if you are short of time. The click path below is the same one `frontend/e2e/demo_path.spec.ts` runs against the real backend, so what you see is what is tested.
 

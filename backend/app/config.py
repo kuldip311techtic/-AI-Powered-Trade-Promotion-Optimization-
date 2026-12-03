@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
@@ -40,13 +41,23 @@ class Settings(BaseSettings):
     # Comma-separated or JSON list in .env, e.g. CORS_ORIGINS=http://host:9697
     # Stored as str so dotenv does not require JSON; use cors_origin_list for FastAPI.
     cors_origins: str = (
-        "http://localhost:5173,http://127.0.0.1:5173,"
-        "http://localhost:9697,http://127.0.0.1:9697"
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:9697,http://127.0.0.1:9697"
     )
     anthropic_api_key: str = ""
     openai_api_key: str = ""
     llm_provider: str = ""  # anthropic | openai; empty = llm.provider from config/default.yaml
     llm_model: str = ""  # empty = the provider's model from config/default.yaml
+    # Hosted demo: when TPO_BASIC_AUTH_PASSWORD is set, every request except OPTIONS and /api/health
+    # needs HTTP Basic auth with this password (user TPO_BASIC_AUTH_USER, default "demo").
+    # Empty = no login (local dev).
+    tpo_basic_auth_user: str = "demo"
+    tpo_basic_auth_password: str = ""
+    # Optional: serve the built frontend (frontend/dist, built with an empty VITE_API_URL) from this app,
+    # so the page and the API share one origin and the browser's login prompt covers both.
+    tpo_frontend_dir: str = ""
+    # Scorecard mode, TPM layout: the account to analyse when the TPM sheet lists several. Set it in .env
+    # (git-ignored) or the environment; it never goes in a committed file.
+    tpo_client_account: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -85,8 +96,21 @@ def _load_default() -> dict:
         return yaml.safe_load(fh)
 
 
+MODES = ("scorecard", "classic")
+
+
+def _check_mode(cfg: dict) -> dict:
+    """TPO_MODE (environment) overrides `mode` in the YAML; the result must be a known mode."""
+    override = os.environ.get("TPO_MODE")
+    if override:
+        cfg["mode"] = override.strip().lower()
+    if cfg.get("mode") not in MODES:
+        raise ValueError(f"unknown mode '{cfg.get('mode')}' (use one of {', '.join(MODES)})")
+    return cfg
+
+
 def default_config() -> dict:
-    return copy.deepcopy(_load_default())
+    return _check_mode(copy.deepcopy(_load_default()))
 
 
 def set_path(cfg: dict, dotted: str, value: Any) -> None:
@@ -114,4 +138,4 @@ def load_config(session=None, tenant_id: str | None = None) -> dict:
         rows = sorted(tenant_db.fetch_all(session, TenantConfig, tid), key=lambda r: (r.created_at, r.id))
         for row in rows:
             set_path(cfg, row.key, row.value)
-    return cfg
+    return _check_mode(cfg)

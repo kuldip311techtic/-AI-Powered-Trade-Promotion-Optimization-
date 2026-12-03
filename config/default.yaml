@@ -1,6 +1,12 @@
 # Default configuration. Tenant overrides live in the tenant_config table (dotted key -> JSON value).
 # Values marked "DEFAULT TO CONFIRM" fill a spec gap and are listed in poc/poc_brief.md.
 
+# mode: scorecard (this branch's default) | classic.
+#   scorecard: plain-English verdicts, ROI only with margin data, cuts by promo type / depth / SKU, results JSON + AI readout.
+#              Cannibalization, the R1-R6 recommendation cards, the shortlist and Past runs are hidden (the code stays).
+#   classic:   the original CLAUDE.md pipeline (R1-R6 cards, shortlist, cannibalization in ROI).
+mode: scorecard
+
 app:
   tenant_name: Demo Tenant
   demo_user_email: demo@example.com
@@ -49,6 +55,7 @@ ingestion:
       pack_size: [pack_size, pack size, size]
       list_price: [list_price, list price, wholesale price, price]
       unit_cogs: [unit_cogs, unit cogs, cogs, cost, unit cost]
+      unit_margin: [unit_margin, unit margin, margin per unit, profit per unit]
   tactics: [TPR, Feature, Display, Feature+Display, BOGO, Other]
   tactic_map:
     tpr: TPR
@@ -217,3 +224,117 @@ llm:
 eval:
   # make eval: hand-check workbook vs engine. A metric passes when |workbook - engine| <= max(relative x larger value, absolute).
   hand_check_tolerance: {relative: 0.01, absolute: 0.01}
+
+scorecard:
+  verdicts:                            # ROI > worked_above -> worked; ROI < lost_below -> lost; otherwise broke_even
+    worked_above: 0.2
+    lost_below: -0.2
+    labels: {worked: Worked, broke_even: Broke even, lost: Lost money, unrated: n/a}
+  margin_pct: null                     # DEFAULT TO CONFIRM: unit margin = margin_pct x regular price when a SKU has no other margin
+                                       # margin precedence per SKU: unit_margin column -> list_price - unit_cogs -> margin_pct -> none
+  roi_formula: standard                # standard = (incr units x margin - spend) / spend
+                                       # plan     = (incr units x margin - baseline units x discount per unit - spend) / spend
+  spend_includes_discount_funding: false   # plan formula only: true drops the middle term (spend already funds the discount)
+  subtract_post_promo_dip: true        # Developer Plan: incremental units = actual - baseline - the dip below baseline in the 2 weeks after
+  roi_reasons:                         # why ROI is null
+    margin: needs margin data
+    spend: needs spend data
+    discount: needs discount data
+  per_store:                           # baseline per store selling, when the sales data has a stores column
+    mode: auto                         # auto = fit both ways, keep the lower WAPE vs the benchmark baseline | on | off
+  cuts:
+    depth_bands: [0.15, 0.25]          # <15%, 15-25%, >25% (a depth of exactly 15% or 25% is in the middle band)
+    unknown_depth_label: Unknown depth
+    low_evidence_below_events: 2       # fewer events than this -> low evidence
+  readout:
+    prompt_file: prompts/scorecard_v1.md
+    temperature: 0.2
+    takeaways: [3, 4]                  # min, max
+    # Ordinary words that may start a sentence or be capitalised in the readout (the grounding checker reports any
+    # other capitalised word that is not a dataset name as an unknown retailer). Verdict labels are added automatically.
+    extra_allowed_words: [unknown, try, add, top, best, worst, weakest, check, compare, ranked, ranks, lean, leaning,
+      expand, revisit, build, apply, start, pilot, double, concentrate, rely, lead, leading, put, make, give, look,
+      take, push, repeat, rerun, retest, explore, collect, gather, confirm, validate, fix, fill, skip, favor, favour,
+      broaden, narrow, extend, trial, trials, again, group, groups, grouping, groupings, depth, band, bands]
+    try_next: [2, 3]
+    forecast_phrases: [forecast, forecasts, predict, predicts, projected, projection, will deliver, will generate, will increase, will drive, expected to, is likely to, are likely to, next quarter, next year, going forward]
+    causal_verbs: [drove, drives, drive, driving, led to, leads to, resulted in, results in, caused, causes, because of, thanks to]
+    # product descriptions the data cannot support (the model sometimes adds them); regexes, case-insensitive
+    unsupported_phrases: ['single[- ]?serve', 'multi-?pack', 'family[- ]size', 'best[- ]sellers?', 'best[- ]selling', 'premium', 'kids?\b', 'flagship', 'core range']
+    jargon_banned: [wape, mape, regression, residual, residuals, elasticity, cannibalization, cannibalisation, seasonality index, p-value, r-squared]
+    jargon_gloss:                      # a term used in the readout must be explained somewhere in it (regex on the readout text)
+      roi: 'return on (?:investment|spend|trade spend)|per \$1|for every dollar'
+      lift: 'extra (?:units|sales)|above (?:the )?(?:normal|usual|baseline)|more than (?:normal|usual)'
+      baseline: 'normal|usual|without (?:the )?promotion|would have sold'
+      incremental: 'extra|additional|on top of'
+
+# Scorecard mode: the Developer Plan's one-file input (one row per SKU per week), read by engine/plan_import.py.
+plan_input:
+  column_aliases:                      # canonical name -> accepted headers (case/space/underscore-insensitive)
+    week_start: [week_start, week start, week commencing, week_commencing]
+    retailer: [retailer, account]
+    sku_id: [sku_id, sku, sku id]
+    sku_name: [sku_name, product_name, sku name]
+    units: [units, units_sold]
+    revenue_usd: [revenue_usd, revenue, net_sales, sales_usd]
+    avg_price_usd: [avg_price_usd, avg_price]
+    base_price_usd: [base_price_usd, base_price, regular_price]
+    promo_flag: [promo_flag, promo, on_promo]
+    promo_id: [promo_id, event_id]
+    promo_type: [promo_type, tactic]
+    discount_pct: [discount_pct, discount, discount_percent]
+    trade_spend_usd: [trade_spend_usd, trade_spend]
+    unit_margin_usd: [unit_margin_usd, unit_margin, margin_per_unit]
+  required: [week_start, retailer, sku_id, units, revenue_usd, base_price_usd, promo_flag]
+  required_if_promo: [promo_type, discount_pct, trade_spend_usd]   # the columns must exist when any week is flagged
+  default_subcategory: All
+
+# Scorecard mode: importers for a retailer consumption file plus a trade-promotion-management (TPM) export.
+# Code: backend/app/engine/client_import.py. Client names, account names and data never go in this file or in tests.
+client:
+  week_ending_day: Sunday              # the consumption file's weeks end on this day (overrides ingestion.week_ending_day)
+  consumption:
+    column_aliases:                    # canonical name -> accepted source headers (case/space/underscore-insensitive)
+      retailer: [Account]
+      sku: [Ofarm SKU]
+      week_ending: [Date]
+      units: [Units]
+      avg_price: [Avg Price]
+      dollars: ["Retail $'s"]
+      subcategory: [Product Group]
+      product_family: [Ofarm BPT]
+      stores: ["# Stores Selling"]
+      promo_flag: [Promo_1]
+      benchmark_baseline: [Ofarm_Baselines]   # the source's own baseline: a benchmark column the engine never reads
+    min_stores: 20                     # weeks with fewer stores selling are flagged (V15), not dropped
+    exclude_skus_with_weeks_at_most: 2 # SKUs with this many usable weeks or fewer are excluded (V16)
+    min_visible_price_cut: 0.02        # DEFAULT TO CONFIRM: an event whose observed price falls less than this gets warning V17
+  tpm:
+    sheet: Allowances
+    account: null                      # set per tenant (tenant_config client.tpm.account); never commit a client account name
+    account_columns: [From Account Name, To Account Name, Direct To Account]
+    status_column: Promotion Status
+    drop_status: [Cancelled]
+    performance_type_column: Performance Type
+    performance_type_map: {TPR: TPR, Display: Display, Feature & Display: Feature+Display}
+    columns:                           # source headers the importer reads; everything else (incl. all people columns) is dropped
+      promotion_code: Promotion Code
+      allowance_code: Allowance Code
+      product_family: Product Name
+      rate_type: Rate Type
+      retail_start: Retail Event Start Date
+      retail_end: Retail Event End Date
+      allowance_start: Allowance Start Date
+      allowance_end: Allowance End Date
+      everyday_price: Retail Event Everyday Price
+      promoted_price: Retail Event Promoted Price
+      spend_actual: Allowance Spend Actual
+      spend_le: Allowance Spend LE
+      spend_forecast: Allowance Spend Forecast
+    lump_sum_rate_types: [Lump Sum]    # these rows are fixed fees
+    person_columns: [Owner, Created By, Last Modified By, Next Approver, Allowance Last Modified By]   # always dropped
+  events:
+    min_days: 4                        # a TPM window attaches to an event week when it covers at least this many of its 7 days
+    unmatched_tactic: Unknown
+  benchmark:
+    min_stores_subset: 100             # second WAPE figure: only weeks with at least this many stores selling

@@ -4,6 +4,7 @@ import { SeverityBadge, StatusBadge } from "../components/Badges";
 import { AsyncBoundary, EmptyState, ErrorState, PageHead, Skeleton, SkeletonTiles, Spinner } from "../components/States";
 import { fmtBytes, fmtDate, fmtInt } from "../lib/format";
 import { Link, navigate, paths } from "../lib/router";
+import { useIsScorecard } from "../lib/mode";
 import { useAsync } from "../lib/useAsync";
 import { invalidateRuns } from "../lib/useRuns";
 import type { DatasetDetail, Issue, RunOut, Severity } from "../types";
@@ -545,6 +546,7 @@ function DatasetView({ datasetId }: { datasetId: string }) {
 }
 
 export function UploadScreen({ datasetId }: { datasetId?: string }) {
+  const scorecard = useIsScorecard();
   return (
     <div className="stack">
       <PageHead title="Upload and validate" sub="Load your sales, promotion and product data, check the validation report, then run the analysis." />
@@ -554,7 +556,11 @@ export function UploadScreen({ datasetId }: { datasetId?: string }) {
         <>
           <section className="card"><Stepper current={1} /></section>
           <DropZone />
-          <EmptyState title="No dataset yet">Upload your files above to see the column mapping, validation report and row reconciliation. You can also look at <Link to={paths.runs()}>past runs</Link>.</EmptyState>
+          <EmptyState title="No dataset yet">Upload your files above to see the column mapping, validation report and row reconciliation. {scorecard ? (
+            <> Already ran an analysis? Open the <Link to={paths.overview("latest")}>Overview</Link>.</>
+          ) : (
+            <> You can also look at <Link to={paths.runs()}>past runs</Link>.</>
+          )}</EmptyState>
         </>
       )}
     </div>

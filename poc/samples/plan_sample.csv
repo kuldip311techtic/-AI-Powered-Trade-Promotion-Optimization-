@@ -1,0 +1,261 @@
+week_start,retailer,sku_id,sku_name,units,revenue_usd,avg_price_usd,base_price_usd,promo_flag,promo_id,promo_type,discount_pct,trade_spend_usd,unit_margin_usd
+2024-01-01,SampleMart,SKU-A,Sample Crunch Bar,844.0,2945.56,3.49,3.49,0,,,,,1.4
+2024-01-08,SampleMart,SKU-A,Sample Crunch Bar,823.0,2872.27,3.49,3.49,0,,,,,1.4
+2024-01-15,SampleMart,SKU-A,Sample Crunch Bar,802.0,2798.98,3.49,3.49,0,,,,,1.4
+2024-01-22,SampleMart,SKU-A,Sample Crunch Bar,808.0,2819.92,3.49,3.49,0,,,,,1.4
+2024-01-29,SampleMart,SKU-A,Sample Crunch Bar,791.0,2760.59,3.49,3.49,0,,,,,1.4
+2024-02-05,SampleMart,SKU-A,Sample Crunch Bar,815.0,2844.35,3.49,3.49,0,,,,,1.4
+2024-02-12,SampleMart,SKU-A,Sample Crunch Bar,845.0,2949.05,3.49,3.49,0,,,,,1.4
+2024-02-19,SampleMart,SKU-A,Sample Crunch Bar,801.0,2795.49,3.49,3.49,0,,,,,1.4
+2024-02-26,SampleMart,SKU-A,Sample Crunch Bar,800.0,2792.0,3.49,3.49,0,,,,,1.4
+2024-03-04,SampleMart,SKU-A,Sample Crunch Bar,830.0,2896.7,3.49,3.49,0,,,,,1.4
+2024-03-11,SampleMart,SKU-A,Sample Crunch Bar,1163.0,3247.1,2.79,3.49,1,P11,TPR,20.0,445.42,1.4
+2024-03-18,SampleMart,SKU-A,Sample Crunch Bar,1162.0,3244.3,2.79,3.49,1,P11,TPR,20.0,,1.4
+2024-03-25,SampleMart,SKU-A,Sample Crunch Bar,811.0,2830.39,3.49,3.49,0,,,,,1.4
+2024-04-01,SampleMart,SKU-A,Sample Crunch Bar,841.0,2935.09,3.49,3.49,0,,,,,1.4
+2024-04-08,SampleMart,SKU-A,Sample Crunch Bar,868.0,3029.32,3.49,3.49,0,,,,,1.4
+2024-04-15,SampleMart,SKU-A,Sample Crunch Bar,825.0,2879.25,3.49,3.49,0,,,,,1.4
+2024-04-22,SampleMart,SKU-A,Sample Crunch Bar,858.0,2994.42,3.49,3.49,0,,,,,1.4
+2024-04-29,SampleMart,SKU-A,Sample Crunch Bar,830.0,2896.7,3.49,3.49,0,,,,,1.4
+2024-05-06,SampleMart,SKU-A,Sample Crunch Bar,857.0,2990.93,3.49,3.49,0,,,,,1.4
+2024-05-13,SampleMart,SKU-A,Sample Crunch Bar,853.0,2976.97,3.49,3.49,0,,,,,1.4
+2024-05-20,SampleMart,SKU-A,Sample Crunch Bar,908.0,3168.92,3.49,3.49,0,,,,,1.4
+2024-05-27,SampleMart,SKU-A,Sample Crunch Bar,891.0,3109.59,3.49,3.49,0,,,,,1.4
+2024-06-03,SampleMart,SKU-A,Sample Crunch Bar,945.0,3298.05,3.49,3.49,0,,,,,1.4
+2024-06-10,SampleMart,SKU-A,Sample Crunch Bar,952.0,3322.48,3.49,3.49,0,,,,,1.4
+2024-06-17,SampleMart,SKU-A,Sample Crunch Bar,953.0,3325.97,3.49,3.49,0,,,,,1.4
+2024-06-24,SampleMart,SKU-A,Sample Crunch Bar,894.0,3120.06,3.49,3.49,0,,,,,1.4
+2024-07-01,SampleMart,SKU-A,Sample Crunch Bar,960.0,3350.4,3.49,3.49,0,,,,,1.4
+2024-07-08,SampleMart,SKU-A,Sample Crunch Bar,983.0,3430.67,3.49,3.49,0,,,,,1.4
+2024-07-15,SampleMart,SKU-A,Sample Crunch Bar,994.0,3469.06,3.49,3.49,0,,,,,1.4
+2024-07-22,SampleMart,SKU-A,Sample Crunch Bar,951.0,3318.99,3.49,3.49,0,,,,,1.4
+2024-07-29,SampleMart,SKU-A,Sample Crunch Bar,986.0,3441.14,3.49,3.49,0,,,,,1.4
+2024-08-05,SampleMart,SKU-A,Sample Crunch Bar,974.0,3399.26,3.49,3.49,0,,,,,1.4
+2024-08-12,SampleMart,SKU-A,Sample Crunch Bar,981.0,3423.69,3.49,3.49,0,,,,,1.4
+2024-08-19,SampleMart,SKU-A,Sample Crunch Bar,1038.0,3622.62,3.49,3.49,0,,,,,1.4
+2024-08-26,SampleMart,SKU-A,Sample Crunch Bar,981.0,3423.69,3.49,3.49,0,,,,,1.4
+2024-09-02,SampleMart,SKU-A,Sample Crunch Bar,1002.0,3496.98,3.49,3.49,0,,,,,1.4
+2024-09-09,SampleMart,SKU-A,Sample Crunch Bar,1385.0,3866.92,2.79,3.49,1,P12,Feature,20.0,717.71,1.4
+2024-09-16,SampleMart,SKU-A,Sample Crunch Bar,1320.0,3685.44,2.79,3.49,1,P12,Feature,20.0,,1.4
+2024-09-23,SampleMart,SKU-A,Sample Crunch Bar,986.0,3441.14,3.49,3.49,0,,,,,1.4
+2024-09-30,SampleMart,SKU-A,Sample Crunch Bar,986.0,3441.14,3.49,3.49,0,,,,,1.4
+2024-10-07,SampleMart,SKU-A,Sample Crunch Bar,976.0,3406.24,3.49,3.49,0,,,,,1.4
+2024-10-14,SampleMart,SKU-A,Sample Crunch Bar,930.0,3245.7,3.49,3.49,0,,,,,1.4
+2024-10-21,SampleMart,SKU-A,Sample Crunch Bar,959.0,3346.91,3.49,3.49,0,,,,,1.4
+2024-10-28,SampleMart,SKU-A,Sample Crunch Bar,985.0,3437.65,3.49,3.49,0,,,,,1.4
+2024-11-04,SampleMart,SKU-A,Sample Crunch Bar,893.0,3116.57,3.49,3.49,0,,,,,1.4
+2024-11-11,SampleMart,SKU-A,Sample Crunch Bar,950.0,3315.5,3.49,3.49,0,,,,,1.4
+2024-11-18,SampleMart,SKU-A,Sample Crunch Bar,918.0,3203.82,3.49,3.49,0,,,,,1.4
+2024-11-25,SampleMart,SKU-A,Sample Crunch Bar,887.0,3095.63,3.49,3.49,0,,,,,1.4
+2024-12-02,SampleMart,SKU-A,Sample Crunch Bar,948.0,3308.52,3.49,3.49,0,,,,,1.4
+2024-12-09,SampleMart,SKU-A,Sample Crunch Bar,904.0,3154.96,3.49,3.49,0,,,,,1.4
+2024-12-16,SampleMart,SKU-A,Sample Crunch Bar,843.0,2942.07,3.49,3.49,0,,,,,1.4
+2024-12-23,SampleMart,SKU-A,Sample Crunch Bar,868.0,3029.32,3.49,3.49,0,,,,,1.4
+2024-01-01,SampleMart,SKU-B,Sample Trail Mix,650.0,3243.5,4.99,4.99,0,,,,,2.0
+2024-01-08,SampleMart,SKU-B,Sample Trail Mix,664.0,3313.36,4.99,4.99,0,,,,,2.0
+2024-01-15,SampleMart,SKU-B,Sample Trail Mix,645.0,3218.55,4.99,4.99,0,,,,,2.0
+2024-01-22,SampleMart,SKU-B,Sample Trail Mix,655.0,3268.45,4.99,4.99,0,,,,,2.0
+2024-01-29,SampleMart,SKU-B,Sample Trail Mix,664.0,3313.36,4.99,4.99,0,,,,,2.0
+2024-02-05,SampleMart,SKU-B,Sample Trail Mix,618.0,3083.82,4.99,4.99,0,,,,,2.0
+2024-02-12,SampleMart,SKU-B,Sample Trail Mix,628.0,3133.72,4.99,4.99,0,,,,,2.0
+2024-02-19,SampleMart,SKU-B,Sample Trail Mix,609.0,3038.91,4.99,4.99,0,,,,,2.0
+2024-02-26,SampleMart,SKU-B,Sample Trail Mix,613.0,3058.87,4.99,4.99,0,,,,,2.0
+2024-03-04,SampleMart,SKU-B,Sample Trail Mix,583.0,2909.17,4.99,4.99,0,,,,,2.0
+2024-03-11,SampleMart,SKU-B,Sample Trail Mix,587.0,2929.13,4.99,4.99,0,,,,,2.0
+2024-03-18,SampleMart,SKU-B,Sample Trail Mix,587.0,2929.13,4.99,4.99,0,,,,,2.0
+2024-03-25,SampleMart,SKU-B,Sample Trail Mix,599.0,2989.01,4.99,4.99,0,,,,,2.0
+2024-04-01,SampleMart,SKU-B,Sample Trail Mix,597.0,2979.03,4.99,4.99,0,,,,,2.0
+2024-04-08,SampleMart,SKU-B,Sample Trail Mix,631.0,2676.39,4.24,4.99,1,P21,TPR,15.0,355.23,2.0
+2024-04-15,SampleMart,SKU-B,Sample Trail Mix,635.0,2693.35,4.24,4.99,1,P21,TPR,15.0,,2.0
+2024-04-22,SampleMart,SKU-B,Sample Trail Mix,571.0,2849.29,4.99,4.99,0,,,,,2.0
+2024-04-29,SampleMart,SKU-B,Sample Trail Mix,523.0,2609.77,4.99,4.99,0,,,,,2.0
+2024-05-06,SampleMart,SKU-B,Sample Trail Mix,545.0,2719.55,4.99,4.99,0,,,,,2.0
+2024-05-13,SampleMart,SKU-B,Sample Trail Mix,548.0,2734.52,4.99,4.99,0,,,,,2.0
+2024-05-20,SampleMart,SKU-B,Sample Trail Mix,568.0,2834.32,4.99,4.99,0,,,,,2.0
+2024-05-27,SampleMart,SKU-B,Sample Trail Mix,558.0,2784.42,4.99,4.99,0,,,,,2.0
+2024-06-03,SampleMart,SKU-B,Sample Trail Mix,541.0,2699.59,4.99,4.99,0,,,,,2.0
+2024-06-10,SampleMart,SKU-B,Sample Trail Mix,540.0,2694.6,4.99,4.99,0,,,,,2.0
+2024-06-17,SampleMart,SKU-B,Sample Trail Mix,544.0,2714.56,4.99,4.99,0,,,,,2.0
+2024-06-24,SampleMart,SKU-B,Sample Trail Mix,575.0,2869.25,4.99,4.99,0,,,,,2.0
+2024-07-01,SampleMart,SKU-B,Sample Trail Mix,546.0,2724.54,4.99,4.99,0,,,,,2.0
+2024-07-08,SampleMart,SKU-B,Sample Trail Mix,552.0,2754.48,4.99,4.99,0,,,,,2.0
+2024-07-15,SampleMart,SKU-B,Sample Trail Mix,568.0,2834.32,4.99,4.99,0,,,,,2.0
+2024-07-22,SampleMart,SKU-B,Sample Trail Mix,565.0,2819.35,4.99,4.99,0,,,,,2.0
+2024-07-29,SampleMart,SKU-B,Sample Trail Mix,570.0,2844.3,4.99,4.99,0,,,,,2.0
+2024-08-05,SampleMart,SKU-B,Sample Trail Mix,560.0,2794.4,4.99,4.99,0,,,,,2.0
+2024-08-12,SampleMart,SKU-B,Sample Trail Mix,586.0,2924.14,4.99,4.99,0,,,,,2.0
+2024-08-19,SampleMart,SKU-B,Sample Trail Mix,586.0,2924.14,4.99,4.99,0,,,,,2.0
+2024-08-26,SampleMart,SKU-B,Sample Trail Mix,622.0,3103.78,4.99,4.99,0,,,,,2.0
+2024-09-02,SampleMart,SKU-B,Sample Trail Mix,621.0,3098.79,4.99,4.99,0,,,,,2.0
+2024-09-09,SampleMart,SKU-B,Sample Trail Mix,616.0,3073.84,4.99,4.99,0,,,,,2.0
+2024-09-16,SampleMart,SKU-B,Sample Trail Mix,637.0,3178.63,4.99,4.99,0,,,,,2.0
+2024-09-23,SampleMart,SKU-B,Sample Trail Mix,625.0,3118.75,4.99,4.99,0,,,,,2.0
+2024-09-30,SampleMart,SKU-B,Sample Trail Mix,659.0,3288.41,4.99,4.99,0,,,,,2.0
+2024-10-07,SampleMart,SKU-B,Sample Trail Mix,762.0,3232.02,4.24,4.99,1,P22,Display,15.0,541.31,2.0
+2024-10-14,SampleMart,SKU-B,Sample Trail Mix,783.0,3321.09,4.24,4.99,1,P22,Display,15.0,,2.0
+2024-10-21,SampleMart,SKU-B,Sample Trail Mix,632.0,3153.68,4.99,4.99,0,,,,,2.0
+2024-10-28,SampleMart,SKU-B,Sample Trail Mix,669.0,3338.31,4.99,4.99,0,,,,,2.0
+2024-11-04,SampleMart,SKU-B,Sample Trail Mix,633.0,3158.67,4.99,4.99,0,,,,,2.0
+2024-11-11,SampleMart,SKU-B,Sample Trail Mix,629.0,3138.71,4.99,4.99,0,,,,,2.0
+2024-11-18,SampleMart,SKU-B,Sample Trail Mix,667.0,3328.33,4.99,4.99,0,,,,,2.0
+2024-11-25,SampleMart,SKU-B,Sample Trail Mix,657.0,3278.43,4.99,4.99,0,,,,,2.0
+2024-12-02,SampleMart,SKU-B,Sample Trail Mix,679.0,3388.21,4.99,4.99,0,,,,,2.0
+2024-12-09,SampleMart,SKU-B,Sample Trail Mix,721.0,3597.79,4.99,4.99,0,,,,,2.0
+2024-12-16,SampleMart,SKU-B,Sample Trail Mix,658.0,3283.42,4.99,4.99,0,,,,,2.0
+2024-12-23,SampleMart,SKU-B,Sample Trail Mix,661.0,3298.39,4.99,4.99,0,,,,,2.0
+2024-01-01,SampleMart,SKU-C,Sample Oat Cups,1106.0,3306.94,2.99,2.99,0,,,,,1.1
+2024-01-08,SampleMart,SKU-C,Sample Oat Cups,1080.0,3229.2,2.99,2.99,0,,,,,1.1
+2024-01-15,SampleMart,SKU-C,Sample Oat Cups,1076.0,3217.24,2.99,2.99,0,,,,,1.1
+2024-01-22,SampleMart,SKU-C,Sample Oat Cups,1105.0,3303.95,2.99,2.99,0,,,,,1.1
+2024-01-29,SampleMart,SKU-C,Sample Oat Cups,1099.0,3286.01,2.99,2.99,0,,,,,1.1
+2024-02-05,SampleMart,SKU-C,Sample Oat Cups,1051.0,3142.49,2.99,2.99,0,,,,,1.1
+2024-02-12,SampleMart,SKU-C,Sample Oat Cups,1086.0,3247.14,2.99,2.99,0,,,,,1.1
+2024-02-19,SampleMart,SKU-C,Sample Oat Cups,1096.0,3277.04,2.99,2.99,0,,,,,1.1
+2024-02-26,SampleMart,SKU-C,Sample Oat Cups,1014.0,2728.67,2.69,2.99,1,P31,TPR,10.0,298.51,1.1
+2024-03-04,SampleMart,SKU-C,Sample Oat Cups,1064.0,2863.22,2.69,2.99,1,P31,TPR,10.0,,1.1
+2024-03-11,SampleMart,SKU-C,Sample Oat Cups,1092.0,3265.08,2.99,2.99,0,,,,,1.1
+2024-03-18,SampleMart,SKU-C,Sample Oat Cups,1166.0,3486.34,2.99,2.99,0,,,,,1.1
+2024-03-25,SampleMart,SKU-C,Sample Oat Cups,1152.0,3444.48,2.99,2.99,0,,,,,1.1
+2024-04-01,SampleMart,SKU-C,Sample Oat Cups,1162.0,3474.38,2.99,2.99,0,,,,,1.1
+2024-04-08,SampleMart,SKU-C,Sample Oat Cups,1152.0,3444.48,2.99,2.99,0,,,,,1.1
+2024-04-15,SampleMart,SKU-C,Sample Oat Cups,1184.0,3540.16,2.99,2.99,0,,,,,1.1
+2024-04-22,SampleMart,SKU-C,Sample Oat Cups,1131.0,3381.69,2.99,2.99,0,,,,,1.1
+2024-04-29,SampleMart,SKU-C,Sample Oat Cups,1177.0,3519.23,2.99,2.99,0,,,,,1.1
+2024-05-06,SampleMart,SKU-C,Sample Oat Cups,1247.0,3728.53,2.99,2.99,0,,,,,1.1
+2024-05-13,SampleMart,SKU-C,Sample Oat Cups,1168.0,3492.32,2.99,2.99,0,,,,,1.1
+2024-05-20,SampleMart,SKU-C,Sample Oat Cups,1294.0,3869.06,2.99,2.99,0,,,,,1.1
+2024-05-27,SampleMart,SKU-C,Sample Oat Cups,1209.0,3614.91,2.99,2.99,0,,,,,1.1
+2024-06-03,SampleMart,SKU-C,Sample Oat Cups,1318.0,3940.82,2.99,2.99,0,,,,,1.1
+2024-06-10,SampleMart,SKU-C,Sample Oat Cups,1267.0,3788.33,2.99,2.99,0,,,,,1.1
+2024-06-17,SampleMart,SKU-C,Sample Oat Cups,1341.0,4009.59,2.99,2.99,0,,,,,1.1
+2024-06-24,SampleMart,SKU-C,Sample Oat Cups,1325.0,3961.75,2.99,2.99,0,,,,,1.1
+2024-07-01,SampleMart,SKU-C,Sample Oat Cups,1266.0,3785.34,2.99,2.99,0,,,,,1.1
+2024-07-08,SampleMart,SKU-C,Sample Oat Cups,1382.0,4132.18,2.99,2.99,0,,,,,1.1
+2024-07-15,SampleMart,SKU-C,Sample Oat Cups,1394.0,4168.06,2.99,2.99,0,,,,,1.1
+2024-07-22,SampleMart,SKU-C,Sample Oat Cups,1336.0,3994.64,2.99,2.99,0,,,,,1.1
+2024-07-29,SampleMart,SKU-C,Sample Oat Cups,1329.0,3973.71,2.99,2.99,0,,,,,1.1
+2024-08-05,SampleMart,SKU-C,Sample Oat Cups,1332.0,3982.68,2.99,2.99,0,,,,,1.1
+2024-08-12,SampleMart,SKU-C,Sample Oat Cups,1244.0,3347.6,2.69,2.99,1,P32,TPR,10.0,339.15,1.1
+2024-08-19,SampleMart,SKU-C,Sample Oat Cups,1320.0,3552.12,2.69,2.99,1,P32,TPR,10.0,,1.1
+2024-08-26,SampleMart,SKU-C,Sample Oat Cups,1303.0,3895.97,2.99,2.99,0,,,,,1.1
+2024-09-02,SampleMart,SKU-C,Sample Oat Cups,1315.0,3931.85,2.99,2.99,0,,,,,1.1
+2024-09-09,SampleMart,SKU-C,Sample Oat Cups,1276.0,3815.24,2.99,2.99,0,,,,,1.1
+2024-09-16,SampleMart,SKU-C,Sample Oat Cups,1273.0,3806.27,2.99,2.99,0,,,,,1.1
+2024-09-23,SampleMart,SKU-C,Sample Oat Cups,1236.0,3695.64,2.99,2.99,0,,,,,1.1
+2024-09-30,SampleMart,SKU-C,Sample Oat Cups,1321.0,3949.79,2.99,2.99,0,,,,,1.1
+2024-10-07,SampleMart,SKU-C,Sample Oat Cups,1254.0,3749.46,2.99,2.99,0,,,,,1.1
+2024-10-14,SampleMart,SKU-C,Sample Oat Cups,1282.0,3833.18,2.99,2.99,0,,,,,1.1
+2024-10-21,SampleMart,SKU-C,Sample Oat Cups,1232.0,3683.68,2.99,2.99,0,,,,,1.1
+2024-10-28,SampleMart,SKU-C,Sample Oat Cups,1192.0,3564.08,2.99,2.99,0,,,,,1.1
+2024-11-04,SampleMart,SKU-C,Sample Oat Cups,1192.0,3564.08,2.99,2.99,0,,,,,1.1
+2024-11-11,SampleMart,SKU-C,Sample Oat Cups,1170.0,3498.3,2.99,2.99,0,,,,,1.1
+2024-11-18,SampleMart,SKU-C,Sample Oat Cups,1177.0,3519.23,2.99,2.99,0,,,,,1.1
+2024-11-25,SampleMart,SKU-C,Sample Oat Cups,1151.0,3441.49,2.99,2.99,0,,,,,1.1
+2024-12-02,SampleMart,SKU-C,Sample Oat Cups,1142.0,3414.58,2.99,2.99,0,,,,,1.1
+2024-12-09,SampleMart,SKU-C,Sample Oat Cups,1095.0,3274.05,2.99,2.99,0,,,,,1.1
+2024-12-16,SampleMart,SKU-C,Sample Oat Cups,1105.0,3303.95,2.99,2.99,0,,,,,1.1
+2024-12-23,SampleMart,SKU-C,Sample Oat Cups,1181.0,3531.19,2.99,2.99,0,,,,,1.1
+2024-01-01,SampleMart,SKU-D,Sample Granola,414.0,2272.86,5.49,5.49,0,,,,,2.3
+2024-01-08,SampleMart,SKU-D,Sample Granola,437.0,2399.13,5.49,5.49,0,,,,,2.3
+2024-01-15,SampleMart,SKU-D,Sample Granola,456.0,2503.44,5.49,5.49,0,,,,,2.3
+2024-01-22,SampleMart,SKU-D,Sample Granola,424.0,2327.76,5.49,5.49,0,,,,,2.3
+2024-01-29,SampleMart,SKU-D,Sample Granola,446.0,2448.54,5.49,5.49,0,,,,,2.3
+2024-02-05,SampleMart,SKU-D,Sample Granola,446.0,2448.54,5.49,5.49,0,,,,,2.3
+2024-02-12,SampleMart,SKU-D,Sample Granola,436.0,2393.64,5.49,5.49,0,,,,,2.3
+2024-02-19,SampleMart,SKU-D,Sample Granola,476.0,2613.24,5.49,5.49,0,,,,,2.3
+2024-02-26,SampleMart,SKU-D,Sample Granola,471.0,2585.79,5.49,5.49,0,,,,,2.3
+2024-03-04,SampleMart,SKU-D,Sample Granola,477.0,2618.73,5.49,5.49,0,,,,,2.3
+2024-03-11,SampleMart,SKU-D,Sample Granola,470.0,2580.3,5.49,5.49,0,,,,,2.3
+2024-03-18,SampleMart,SKU-D,Sample Granola,491.0,2695.59,5.49,5.49,0,,,,,2.3
+2024-03-25,SampleMart,SKU-D,Sample Granola,481.0,2640.69,5.49,5.49,0,,,,,2.3
+2024-04-01,SampleMart,SKU-D,Sample Granola,490.0,2690.1,5.49,5.49,0,,,,,2.3
+2024-04-08,SampleMart,SKU-D,Sample Granola,478.0,2624.22,5.49,5.49,0,,,,,2.3
+2024-04-15,SampleMart,SKU-D,Sample Granola,479.0,2629.71,5.49,5.49,0,,,,,2.3
+2024-04-22,SampleMart,SKU-D,Sample Granola,518.0,2843.82,5.49,5.49,0,,,,,2.3
+2024-04-29,SampleMart,SKU-D,Sample Granola,492.0,2701.08,5.49,5.49,0,,,,,2.3
+2024-05-06,SampleMart,SKU-D,Sample Granola,504.0,2766.96,5.49,5.49,0,,,,,2.3
+2024-05-13,SampleMart,SKU-D,Sample Granola,498.0,2734.02,5.49,5.49,0,,,,,2.3
+2024-05-20,SampleMart,SKU-D,Sample Granola,614.0,2528.14,4.12,5.49,1,P41,Feature,25.0,709.14,2.3
+2024-05-27,SampleMart,SKU-D,Sample Granola,610.0,2511.67,4.12,5.49,1,P41,Feature,25.0,,2.3
+2024-06-03,SampleMart,SKU-D,Sample Granola,503.0,2761.47,5.49,5.49,0,,,,,2.3
+2024-06-10,SampleMart,SKU-D,Sample Granola,486.0,2668.14,5.49,5.49,0,,,,,2.3
+2024-06-17,SampleMart,SKU-D,Sample Granola,485.0,2662.65,5.49,5.49,0,,,,,2.3
+2024-06-24,SampleMart,SKU-D,Sample Granola,484.0,2657.16,5.49,5.49,0,,,,,2.3
+2024-07-01,SampleMart,SKU-D,Sample Granola,496.0,2723.04,5.49,5.49,0,,,,,2.3
+2024-07-08,SampleMart,SKU-D,Sample Granola,484.0,2657.16,5.49,5.49,0,,,,,2.3
+2024-07-15,SampleMart,SKU-D,Sample Granola,475.0,2607.75,5.49,5.49,0,,,,,2.3
+2024-07-22,SampleMart,SKU-D,Sample Granola,456.0,2503.44,5.49,5.49,0,,,,,2.3
+2024-07-29,SampleMart,SKU-D,Sample Granola,440.0,2415.6,5.49,5.49,0,,,,,2.3
+2024-08-05,SampleMart,SKU-D,Sample Granola,467.0,2563.83,5.49,5.49,0,,,,,2.3
+2024-08-12,SampleMart,SKU-D,Sample Granola,461.0,2530.89,5.49,5.49,0,,,,,2.3
+2024-08-19,SampleMart,SKU-D,Sample Granola,441.0,2421.09,5.49,5.49,0,,,,,2.3
+2024-08-26,SampleMart,SKU-D,Sample Granola,445.0,2443.05,5.49,5.49,0,,,,,2.3
+2024-09-02,SampleMart,SKU-D,Sample Granola,444.0,2437.56,5.49,5.49,0,,,,,2.3
+2024-09-09,SampleMart,SKU-D,Sample Granola,440.0,2415.6,5.49,5.49,0,,,,,2.3
+2024-09-16,SampleMart,SKU-D,Sample Granola,437.0,2399.13,5.49,5.49,0,,,,,2.3
+2024-09-23,SampleMart,SKU-D,Sample Granola,416.0,2283.84,5.49,5.49,0,,,,,2.3
+2024-09-30,SampleMart,SKU-D,Sample Granola,438.0,2404.62,5.49,5.49,0,,,,,2.3
+2024-10-07,SampleMart,SKU-D,Sample Granola,401.0,2201.49,5.49,5.49,0,,,,,2.3
+2024-10-14,SampleMart,SKU-D,Sample Granola,426.0,2338.74,5.49,5.49,0,,,,,2.3
+2024-10-21,SampleMart,SKU-D,Sample Granola,420.0,2305.8,5.49,5.49,0,,,,,2.3
+2024-10-28,SampleMart,SKU-D,Sample Granola,425.0,2333.25,5.49,5.49,0,,,,,2.3
+2024-11-04,SampleMart,SKU-D,Sample Granola,560.0,2305.8,4.12,5.49,1,P42,Feature+Display,25.0,741.34,2.3
+2024-11-11,SampleMart,SKU-D,Sample Granola,555.0,2285.21,4.12,5.49,1,P42,Feature+Display,25.0,,2.3
+2024-11-18,SampleMart,SKU-D,Sample Granola,402.0,2206.98,5.49,5.49,0,,,,,2.3
+2024-11-25,SampleMart,SKU-D,Sample Granola,398.0,2185.02,5.49,5.49,0,,,,,2.3
+2024-12-02,SampleMart,SKU-D,Sample Granola,432.0,2371.68,5.49,5.49,0,,,,,2.3
+2024-12-09,SampleMart,SKU-D,Sample Granola,412.0,2261.88,5.49,5.49,0,,,,,2.3
+2024-12-16,SampleMart,SKU-D,Sample Granola,429.0,2355.21,5.49,5.49,0,,,,,2.3
+2024-12-23,SampleMart,SKU-D,Sample Granola,444.0,2437.56,5.49,5.49,0,,,,,2.3
+2024-01-01,SampleMart,SKU-E,Sample Fruit Chews,307.0,2145.93,6.99,6.99,0,,,,,2.9
+2024-01-08,SampleMart,SKU-E,Sample Fruit Chews,329.0,2299.71,6.99,6.99,0,,,,,2.9
+2024-01-15,SampleMart,SKU-E,Sample Fruit Chews,325.0,2271.75,6.99,6.99,0,,,,,2.9
+2024-01-22,SampleMart,SKU-E,Sample Fruit Chews,320.0,2236.8,6.99,6.99,0,,,,,2.9
+2024-01-29,SampleMart,SKU-E,Sample Fruit Chews,320.0,2236.8,6.99,6.99,0,,,,,2.9
+2024-02-05,SampleMart,SKU-E,Sample Fruit Chews,309.0,2159.91,6.99,6.99,0,,,,,2.9
+2024-02-12,SampleMart,SKU-E,Sample Fruit Chews,300.0,2097.0,6.99,6.99,0,,,,,2.9
+2024-02-19,SampleMart,SKU-E,Sample Fruit Chews,309.0,2159.91,6.99,6.99,0,,,,,2.9
+2024-02-26,SampleMart,SKU-E,Sample Fruit Chews,298.0,2083.02,6.99,6.99,0,,,,,2.9
+2024-03-04,SampleMart,SKU-E,Sample Fruit Chews,289.0,2020.11,6.99,6.99,0,,,,,2.9
+2024-03-11,SampleMart,SKU-E,Sample Fruit Chews,305.0,2131.95,6.99,6.99,0,,,,,2.9
+2024-03-18,SampleMart,SKU-E,Sample Fruit Chews,296.0,2069.04,6.99,6.99,0,,,,,2.9
+2024-03-25,SampleMart,SKU-E,Sample Fruit Chews,297.0,2076.03,6.99,6.99,0,,,,,2.9
+2024-04-01,SampleMart,SKU-E,Sample Fruit Chews,282.0,1971.18,6.99,6.99,0,,,,,2.9
+2024-04-08,SampleMart,SKU-E,Sample Fruit Chews,281.0,1964.19,6.99,6.99,0,,,,,2.9
+2024-04-15,SampleMart,SKU-E,Sample Fruit Chews,276.0,1929.24,6.99,6.99,0,,,,,2.9
+2024-04-22,SampleMart,SKU-E,Sample Fruit Chews,274.0,1915.26,6.99,6.99,0,,,,,2.9
+2024-04-29,SampleMart,SKU-E,Sample Fruit Chews,281.0,1964.19,6.99,6.99,0,,,,,2.9
+2024-05-06,SampleMart,SKU-E,Sample Fruit Chews,271.0,1894.29,6.99,6.99,0,,,,,2.9
+2024-05-13,SampleMart,SKU-E,Sample Fruit Chews,278.0,1943.22,6.99,6.99,0,,,,,2.9
+2024-05-20,SampleMart,SKU-E,Sample Fruit Chews,277.0,1936.23,6.99,6.99,0,,,,,2.9
+2024-05-27,SampleMart,SKU-E,Sample Fruit Chews,290.0,2027.1,6.99,6.99,0,,,,,2.9
+2024-06-03,SampleMart,SKU-E,Sample Fruit Chews,262.0,1831.38,6.99,6.99,0,,,,,2.9
+2024-06-10,SampleMart,SKU-E,Sample Fruit Chews,280.0,1957.2,6.99,6.99,0,,,,,2.9
+2024-06-17,SampleMart,SKU-E,Sample Fruit Chews,437.0,2138.24,4.89,6.99,1,P51,Feature+Display,30.0,918.43,2.9
+2024-06-24,SampleMart,SKU-E,Sample Fruit Chews,439.0,2148.03,4.89,6.99,1,P51,Feature+Display,30.0,,2.9
+2024-07-01,SampleMart,SKU-E,Sample Fruit Chews,422.0,2064.85,4.89,6.99,1,P51,Feature+Display,30.0,,2.9
+2024-07-08,SampleMart,SKU-E,Sample Fruit Chews,274.0,1915.26,6.99,6.99,0,,,,,2.9
+2024-07-15,SampleMart,SKU-E,Sample Fruit Chews,286.0,1999.14,6.99,6.99,0,,,,,2.9
+2024-07-22,SampleMart,SKU-E,Sample Fruit Chews,282.0,1971.18,6.99,6.99,0,,,,,2.9
+2024-07-29,SampleMart,SKU-E,Sample Fruit Chews,286.0,1999.14,6.99,6.99,0,,,,,2.9
+2024-08-05,SampleMart,SKU-E,Sample Fruit Chews,286.0,1999.14,6.99,6.99,0,,,,,2.9
+2024-08-12,SampleMart,SKU-E,Sample Fruit Chews,302.0,2110.98,6.99,6.99,0,,,,,2.9
+2024-08-19,SampleMart,SKU-E,Sample Fruit Chews,295.0,2062.05,6.99,6.99,0,,,,,2.9
+2024-08-26,SampleMart,SKU-E,Sample Fruit Chews,279.0,1950.21,6.99,6.99,0,,,,,2.9
+2024-09-02,SampleMart,SKU-E,Sample Fruit Chews,296.0,2069.04,6.99,6.99,0,,,,,2.9
+2024-09-09,SampleMart,SKU-E,Sample Fruit Chews,288.0,2013.12,6.99,6.99,0,,,,,2.9
+2024-09-16,SampleMart,SKU-E,Sample Fruit Chews,280.0,1957.2,6.99,6.99,0,,,,,2.9
+2024-09-23,SampleMart,SKU-E,Sample Fruit Chews,309.0,2159.91,6.99,6.99,0,,,,,2.9
+2024-09-30,SampleMart,SKU-E,Sample Fruit Chews,330.0,2306.7,6.99,6.99,0,,,,,2.9
+2024-10-07,SampleMart,SKU-E,Sample Fruit Chews,322.0,2250.78,6.99,6.99,0,,,,,2.9
+2024-10-14,SampleMart,SKU-E,Sample Fruit Chews,313.0,2187.87,6.99,6.99,0,,,,,2.9
+2024-10-21,SampleMart,SKU-E,Sample Fruit Chews,318.0,2222.82,6.99,6.99,0,,,,,2.9
+2024-10-28,SampleMart,SKU-E,Sample Fruit Chews,341.0,2383.59,6.99,6.99,0,,,,,2.9
+2024-11-04,SampleMart,SKU-E,Sample Fruit Chews,334.0,2334.66,6.99,6.99,0,,,,,2.9
+2024-11-11,SampleMart,SKU-E,Sample Fruit Chews,335.0,2341.65,6.99,6.99,0,,,,,2.9
+2024-11-18,SampleMart,SKU-E,Sample Fruit Chews,520.0,2544.36,4.89,6.99,1,P52,BOGO,30.0,723.45,2.9
+2024-11-25,SampleMart,SKU-E,Sample Fruit Chews,523.0,2559.04,4.89,6.99,1,P52,BOGO,30.0,,2.9
+2024-12-02,SampleMart,SKU-E,Sample Fruit Chews,346.0,2418.54,6.99,6.99,0,,,,,2.9
+2024-12-09,SampleMart,SKU-E,Sample Fruit Chews,344.0,2404.56,6.99,6.99,0,,,,,2.9
+2024-12-16,SampleMart,SKU-E,Sample Fruit Chews,340.0,2376.6,6.99,6.99,0,,,,,2.9
+2024-12-23,SampleMart,SKU-E,Sample Fruit Chews,327.0,2285.73,6.99,6.99,0,,,,,2.9

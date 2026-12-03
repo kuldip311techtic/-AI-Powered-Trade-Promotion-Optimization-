@@ -1,14 +1,17 @@
 import { api } from "../api";
-import { GroundingBadge, SourceBadge, StatusBadge, VerdictChip } from "../components/Badges";
+import { GroundingBadge, SeverityBadge, SourceBadge, StatusBadge, VerdictChip } from "../components/Badges";
 import { TacticChart } from "../components/charts/TacticChart";
 import { FactChip, FactNum, Num } from "../components/MathPanel";
 import { AsyncBoundary, EmptyState, PageHead, Skeleton, SkeletonTiles } from "../components/States";
 import { tacticEventsFact, verdictCountFact } from "../lib/factIds";
-import { fmtDateTime, fmtDuration } from "../lib/format";
+import { fmtDateTime, fmtDuration, fmtInt, fmtPctOrNA } from "../lib/format";
+import { useIsScorecard } from "../lib/mode";
 import { Link, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
-import type { ExecutiveSummary, Metric, ScorecardRow, Verdict } from "../types";
+import { roiMissingReason, useResults } from "../lib/useResults";
+import type { ExecutiveSummary, Metric, ScorecardResults, ScorecardRow, Verdict } from "../types";
 import { ActionPill, ConfidenceDots } from "./RecommendationsScreen";
+import { ReadoutBadges } from "./ReadoutScreen";
 
 export function ExecSummaryCard({ summary, title = "Executive summary" }: { summary: ExecutiveSummary; title?: string }) {
   return (
@@ -35,16 +38,65 @@ export function ExecSummaryCard({ summary, title = "Executive summary" }: { summ
   );
 }
 
-function Tile({ metric, hint }: { metric?: Metric; hint: string }) {
+function Tile({ metric, hint, naReason }: { metric?: Metric; hint: string; naReason?: string }) {
+  const missing = metric?.value == null;
   return (
     <div className="tile">
       <div className="tile-label">{metric?.label ?? hint}</div>
-      <div className="tile-value">{metric ? <Num metric={metric} /> : <span className="muted">-</span>}</div>
+      <div className="tile-value">{metric ? <Num metric={metric} naReason={naReason} /> : <span className="muted">-</span>}</div>
+      {naReason && missing && <p className="muted small" style={{ margin: "4px 0 0" }}>{naReason}</p>}
     </div>
   );
 }
 
-function EventList({ rows, runId }: { rows: ScorecardRow[]; runId: string }) {
+/** Plain text tile for numbers that come from results.json (no fact id). */
+function TextTile({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="tile">
+      <div className="tile-label">{label}</div>
+      <div className="tile-value">{value}</div>
+      {note && <p className="muted small" style={{ margin: "4px 0 0" }}>{note}</p>}
+    </div>
+  );
+}
+
+/** Scorecard mode: the data-quality warnings from results.json, collapsed by default. */
+function DataQuality({ results }: { results: ScorecardResults }) {
+  const w = results.data_quality.warnings;
+  if (w.length === 0) return null;
+  return (
+    <details className="card evidence" data-testid="data-quality">
+      <summary>Data quality notes ({w.length})</summary>
+      <p className="muted small" style={{ margin: "8px 0" }}>Things in the uploaded data that were fixed, skipped or may affect the numbers.</p>
+      <ul className="flag-list">
+        {w.map((x, i) => (
+          <li key={`${x.code}-${i}`}>
+            <SeverityBadge severity={x.severity} /> <strong>{x.code}</strong> {x.message}
+            {x.rows_affected != null && <span className="muted small"> ({fmtInt(x.rows_affected)} row{x.rows_affected === 1 ? "" : "s"})</span>}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Scorecard mode: the readout headline in place of the classic executive summary. */
+function ReadoutCard({ results, runId }: { results: ScorecardResults; runId: string }) {
+  const ro = results.readout;
+  if (!ro) return <EmptyState title="No readout">The readout step produced no text for this run.</EmptyState>;
+  return (
+    <section className="card hero-card" aria-labelledby="exec-h" data-testid="exec-summary">
+      <div className="card-head">
+        <h2 id="exec-h">Readout headline</h2>
+        <ReadoutBadges readout={ro} />
+      </div>
+      <p className="lead">{ro.headline.text}</p>
+      <Link to={paths.recommendations(runId)}>Read the full readout &rarr;</Link>
+    </section>
+  );
+}
+
+function EventList({ rows, runId, byUnits }: { rows: ScorecardRow[]; runId: string; byUnits: boolean }) {
   return (
     <ol className="event-list">
       {rows.map((r) => (
@@ -61,7 +113,7 @@ function EventList({ rows, runId }: { rows: ScorecardRow[]; runId: string }) {
             </p>
           </div>
           <div className="el-side">
-            <Num metric={r.roi} /> <VerdictChip verdict={r.verdict} />
+            {byUnits ? <><Num metric={r.gross_incremental_units} /> extra units</> : <Num metric={r.roi} />} <VerdictChip verdict={r.verdict} />
           </div>
         </li>
       ))}
@@ -69,12 +121,27 @@ function EventList({ rows, runId }: { rows: ScorecardRow[]; runId: string }) {
   );
 }
 
-const VERDICT_LIST: Verdict[] = ["Strong", "Profitable", "Loser"];
+const CLASSIC_VERDICTS: Verdict[] = ["Strong", "Profitable", "Loser"];
+const SCORECARD_VERDICTS: Verdict[] = ["Worked", "Broke even", "Lost money"];
+/** Labels to show: the mode's usual ones, plus any other label the API returned (never drop an unknown one). */
+function verdictList(counts: Record<string, number>, scorecardMode: boolean): Verdict[] {
+  const base = scorecardMode ? SCORECARD_VERDICTS : CLASSIC_VERDICTS;
+  const extra = Object.keys(counts).filter((k) => !base.includes(k) && (counts[k] ?? 0) > 0);
+  return [...base, ...extra];
+}
+const segClass = (v: string) => `seg-${v.replace(/[^A-Za-z0-9]+/g, "-")}`;
+const NO_ROI: Metric = { label: "Portfolio ROI", value: null, unit: "ratio", fact_id: "" };
+const NO_MARGIN: Metric = { label: "Total incremental margin", value: null, unit: "usd", fact_id: "" };
 
 export function OverviewScreen({ runId }: { runId: string }) {
+  const sc = useIsScorecard();
   const overview = useAsync(() => api.getRun(runId), [runId]);
-  const tactics = useAsync(() => api.getTactics(runId), [runId]);
+  const tactics = useAsync(() => (sc ? Promise.resolve(null) : api.getTactics(runId)), [runId, sc]);
   const scorecard = useAsync(() => api.getScorecard(runId), [runId]);
+  const results = useResults(runId);
+  const res = results.data ?? null;
+  const roiReason = roiMissingReason(res);
+  const pct = (x: number | undefined) => (x == null ? 20 : Math.round(x * 100));
 
   return (
     <div className="stack">
@@ -101,37 +168,56 @@ export function OverviewScreen({ runId }: { runId: string }) {
         skeleton={<><SkeletonTiles /><Skeleton rows={3} /></>}
         isEmpty={(d) => !d.headline.n_events && !d.headline.trade_spend}
         empty={
-          <EmptyState title="This run produced no results" action={<Link to={paths.runs()} className="btn">Back to past runs</Link>}>
+          <EmptyState title="This run produced no results" action={<Link to={sc ? paths.upload() : paths.runs()} className="btn">{sc ? "Go to Upload" : "Back to past runs"}</Link>}>
             {overview.data?.run.status === "failed" ? `The run failed: ${overview.data.run.message ?? "no message"}. ` : "The engine found no events to analyse. "}
             Check the validation report for the dataset, fix the mapping if needed and run the analysis again.
           </EmptyState>
         }
       >
         {(o) => {
-          const counts = VERDICT_LIST.map((v) => ({ v, n: o.verdict_counts[v] ?? 0 }));
+          const counts = verdictList(o.verdict_counts, sc).map((v) => ({ v, n: o.verdict_counts[v] ?? 0 }));
           const total = counts.reduce((a, c) => a + c.n, 0);
+          const roiM = o.headline.roi ?? (sc ? NO_ROI : undefined);
+          const marginM = o.headline.incremental_margin ?? (sc ? NO_MARGIN : undefined);
+          const roiNull = sc && roiM?.value == null;
+          const worked = pct(res?.settings.verdicts?.worked_above);
+          const lost = pct(res?.settings.verdicts ? -(res.settings.verdicts.lost_below) : undefined);
           return (
             <>
               <div className="hero-row" data-testid="kpis">
                 <div className="hero-tile">
-                  <div className="tile-label">{o.headline.roi?.label ?? "Portfolio ROI"}</div>
-                  <div className="tile-value">{o.headline.roi ? <Num metric={o.headline.roi} /> : <span>-</span>}</div>
-                  <p className="hero-note">Return on trade spend across every event in this run. Click the number for the math.</p>
+                  <div className="tile-label">{roiM?.label ?? "Portfolio ROI"}</div>
+                  <div className="tile-value">{roiM ? <Num metric={roiM} naReason={roiReason} /> : <span>-</span>}</div>
+                  <p className="hero-note">
+                    {roiNull
+                      ? `ROI is n/a: ${roiReason}. Add a margin per unit (list price and unit cost) to see it.`
+                      : "Return on trade spend across every event in this run. Click the number for the math."}
+                  </p>
                 </div>
-                <Tile metric={o.headline.trade_spend} hint="Total trade spend" />
-                <Tile metric={o.headline.incremental_margin} hint="Total incremental margin" />
+                <Tile metric={o.headline.trade_spend} hint="Total trade spend" naReason={sc ? "needs spend data" : undefined} />
+                <Tile metric={marginM} hint="Total incremental margin" naReason={sc ? roiReason : undefined} />
                 <Tile metric={o.headline.n_events} hint="Events analysed" />
               </div>
+              {sc && res && (
+                <div className="tiles" data-testid="volume-tiles">
+                  <TextTile label="Extra units sold" value={fmtInt(res.summary.total_incremental_units)} note="Units sold above normal sales, across all events" />
+                  <TextTile label="Average lift" value={fmtPctOrNA(res.summary.avg_lift_pct)} note="Lift = extra units compared with normal sales" />
+                </div>
+              )}
 
               <section className="card" aria-labelledby="verd-h">
                 <div className="card-head">
                   <h2 id="verd-h">Verdicts</h2>
-                  <span className="muted small">Strong: ROI 50% or more. Profitable: 0% to 50%. Loser: below 0%.</span>
+                  <span className="muted small">
+                    {sc
+                      ? `Worked: ROI above ${worked}%. Broke even: ${-lost}% to ${worked}%. Lost money: below ${-lost}%. n/a: ROI could not be calculated (${roiReason}).`
+                      : "Strong: ROI 50% or more. Profitable: 0% to 50%. Loser: below 0%."}
+                  </span>
                 </div>
                 {total > 0 && (
                   <div className="vbar" role="group" aria-label="Events by verdict. Select a segment to see those events in the scorecard.">
                     {counts.filter((c) => c.n > 0).map(({ v, n }) => (
-                      <Link key={v} to={paths.scorecard(runId, `verdict=${v}`)} className={`seg-${v}`} style={{ flexGrow: n, flexBasis: 0 }} title={`Show ${v} events in the scorecard`} aria-label={`Show ${v} events in the scorecard`} />
+                      <Link key={v} to={paths.scorecard(runId, `verdict=${encodeURIComponent(v)}`)} className={segClass(v)} style={{ flexGrow: n, flexBasis: 0 }} title={`Show ${v} events in the scorecard`} aria-label={`Show ${v} events in the scorecard`} />
                     ))}
                   </div>
                 )}
@@ -139,10 +225,10 @@ export function OverviewScreen({ runId }: { runId: string }) {
                   {counts.map(({ v, n }) => (
                     <div key={v} className="verdict-count" data-testid={`verdict-${v}`}>
                       <span className="vc-n">
-                        <FactNum factId={verdictCountFact(v)} label={`${v} events`} value={n} unit="count" />
+                        {sc ? <span title={`${v} events`}>{fmtInt(n)}</span> : <FactNum factId={verdictCountFact(v)} label={`${v} events`} value={n} unit="count" />}
                       </span>
                       <VerdictChip verdict={v} />
-                      <Link to={paths.scorecard(runId, `verdict=${v}`)} className="small vc-link" title={`Show ${v} events in the scorecard`}>
+                      <Link to={paths.scorecard(runId, `verdict=${encodeURIComponent(v)}`)} className="small vc-link" title={`Show ${v} events in the scorecard`}>
                         View events &rarr;
                       </Link>
                     </div>
@@ -150,13 +236,17 @@ export function OverviewScreen({ runId }: { runId: string }) {
                 </div>
               </section>
 
-              {o.executive_summary ? (
+              {sc ? (
+                res ? <ReadoutCard results={res} runId={runId} /> : results.status === "loading" ? <Skeleton rows={3} /> : null
+              ) : o.executive_summary ? (
                 <ExecSummaryCard summary={o.executive_summary} />
               ) : (
                 <EmptyState title="No executive summary">The narrative step produced no summary for this run.</EmptyState>
               )}
 
-              {o.top_recommendations.length > 0 && (
+              {sc && res && <DataQuality results={res} />}
+
+              {!sc && o.top_recommendations.length > 0 && (
                 <section className="card" aria-labelledby="top-rec-h">
                   <div className="card-head">
                     <h2 id="top-rec-h">Top recommendations</h2>
@@ -183,16 +273,16 @@ export function OverviewScreen({ runId }: { runId: string }) {
         }}
       </AsyncBoundary>
 
-      <section className="card" aria-labelledby="tac-h">
+      {!sc && <section className="card" aria-labelledby="tac-h">
         <h2 id="tac-h">ROI by tactic and depth band</h2>
         <AsyncBoundary
           state={tactics}
           errorTitle="Could not load tactic response"
           skeleton={<Skeleton rows={6} height={28} label="Loading chart" />}
-          isEmpty={(d) => d.cells.length === 0}
+          isEmpty={(d) => !d || d.cells.length === 0}
           empty={<EmptyState title="No tactic results">Tactic response needs at least one analysed event.</EmptyState>}
         >
-          {(t) => (
+          {(t) => t && (
             <>
               <TacticChart cells={t.cells} />
               <details className="table-view">
@@ -229,7 +319,7 @@ export function OverviewScreen({ runId }: { runId: string }) {
             </>
           )}
         </AsyncBoundary>
-      </section>
+      </section>}
 
       <AsyncBoundary
         state={scorecard}
@@ -239,16 +329,19 @@ export function OverviewScreen({ runId }: { runId: string }) {
         empty={<EmptyState title="No events to rank">Winners and losers appear once events have been analysed.</EmptyState>}
       >
         {(s) => {
-          const sorted = [...s.rows].sort((a, b) => b.roi.value - a.roi.value);
+          // Rank by ROI; when no event has an ROI (no margin data) rank by extra units instead.
+          const byUnits = s.rows.every((r) => r.roi.value == null);
+          const keyOf = (r: ScorecardRow) => (byUnits ? r.gross_incremental_units.value : r.roi.value) ?? -Infinity;
+          const sorted = [...s.rows].sort((a, b) => keyOf(b) - keyOf(a));
           return (
             <div className="grid-2">
               <section className="card" aria-labelledby="win-h" data-testid="winners">
-                <h2 id="win-h">Top 3 winners</h2>
-                <EventList rows={sorted.slice(0, 3)} runId={runId} />
+                <h2 id="win-h">{byUnits ? "Top 3 by extra units" : "Top 3 winners"}</h2>
+                <EventList rows={sorted.slice(0, 3)} runId={runId} byUnits={byUnits} />
               </section>
               <section className="card" aria-labelledby="los-h" data-testid="losers">
-                <h2 id="los-h">Top 3 losers</h2>
-                <EventList rows={sorted.slice(-3).reverse()} runId={runId} />
+                <h2 id="los-h">{byUnits ? "Bottom 3 by extra units" : "Top 3 losers"}</h2>
+                <EventList rows={sorted.slice(-3).reverse()} runId={runId} byUnits={byUnits} />
               </section>
             </div>
           );

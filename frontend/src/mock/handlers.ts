@@ -1,13 +1,19 @@
 // Mock implementation of every endpoint in docs/api_contract.md, plus the loading/empty/error simulation.
 import type {
   DatasetDetail, EventDetail, FactMath, HealthOut, Issue, MappingRow, MappingUpdate, RecommendationsOut, RunList, RunOut,
-  RunOverview, Scorecard, TacticResponseOut,
+  RunOverview, Scorecard, ScorecardResults, TacticResponseOut,
 } from "../types";
 import { ApiError } from "../errors";
 import { getMockSettings } from "./control";
 import {
   CARDS, EVENTS, FACTS, MAIN_RUN_ID, RUNS, eventPayload, overviewPayload, recommendationsPayload, scorecardPayload, tacticsPayload,
 } from "./data";
+
+import { resultsPayload, scorecardModeEvent, scorecardModeOverview, scorecardModeRecommendations, scorecardModeScorecard } from "./scorecard";
+
+const isScorecard = () => getMockSettings().appMode === "scorecard";
+const hasMargin = () => getMockSettings().hasMargin;
+const withMode = (r: RunOut): RunOut => ({ ...r, mode: getMockSettings().appMode });
 
 type Kind = "data" | "facts" | "upload";
 
@@ -33,7 +39,7 @@ const hasResults = (r: RunOut) => r.status === "completed" && r.n_events > 0;
 
 export async function health(): Promise<HealthOut> {
   await simulate();
-  return { status: "ok", version: "0.1.0", database: "ok", tenant_id: "00000000-0000-0000-0000-000000000001", engine_version: "1.0", llm_mode: "template" };
+  return { status: "ok", version: "0.1.0", database: "ok", tenant_id: "00000000-0000-0000-0000-000000000001", engine_version: "1.0", llm_mode: "template", mode: getMockSettings().appMode };
 }
 
 // ---------- datasets ----------
@@ -174,34 +180,35 @@ export async function createRun(datasetId: string): Promise<RunOut> {
     duration_s: 48.2, message: null, n_events: EVENTS.length, llm_cost_usd: 0.0412,
   };
   createdRuns.unshift(run);
-  return clone(run);
+  return clone(withMode(run));
 }
 
 export async function listRuns(): Promise<RunList> {
   const empty = await simulate();
   if (empty) return { runs: [] };
-  return clone({ runs: [...createdRuns, ...RUNS] });
+  return clone({ runs: [...createdRuns, ...RUNS].map(withMode) });
 }
 
 export async function getRun(runId: string): Promise<RunOverview> {
   const empty = await simulate();
   const run = runById(runId);
   if (empty || !hasResults(run)) {
-    return { run: clone(run), headline: {}, verdict_counts: {}, executive_summary: null, top_recommendations: [] };
+    return { run: clone(withMode(run)), headline: {}, verdict_counts: {}, executive_summary: null, top_recommendations: [] };
   }
-  return clone(overviewPayload(run));
+  return clone(isScorecard() ? scorecardModeOverview(withMode(run), hasMargin()) : { ...overviewPayload(withMode(run)) });
 }
 
 export async function getScorecard(runId: string): Promise<Scorecard> {
   const empty = await simulate();
   const run = runById(runId);
-  return empty || !hasResults(run) ? { run_id: runId, rows: [] } : clone(scorecardPayload(runId));
+  if (empty || !hasResults(run)) return { run_id: runId, rows: [] };
+  return clone(isScorecard() ? scorecardModeScorecard(runId, hasMargin()) : scorecardPayload(runId));
 }
 
 export async function getEvent(runId: string, eventId: string): Promise<EventDetail> {
   await simulate();
   runById(runId);
-  const e = eventPayload(eventId);
+  const e = isScorecard() ? scorecardModeEvent(eventId, hasMargin()) : eventPayload(eventId);
   if (!e) throw new ApiError(404, `Event ${eventId} not found`);
   return clone(e);
 }
@@ -216,7 +223,17 @@ export async function getRecommendations(runId: string): Promise<Recommendations
   const empty = await simulate();
   const run = runById(runId);
   if (empty || !hasResults(run)) return { run_id: runId, mode: "template", grounding_ok: true, executive_summary: null, cards: [], shortlist: [] };
-  return clone(recommendationsPayload(runId));
+  return clone(isScorecard() ? scorecardModeRecommendations(runId) : recommendationsPayload(runId));
+}
+
+/** GET /api/runs/{id}/results.json: scorecard mode only (404 in classic mode, like the backend). */
+export async function results(runId: string): Promise<ScorecardResults> {
+  const empty = await simulate();
+  const run = runById(runId);
+  if (!isScorecard()) throw new ApiError(404, "this run has no results JSON (scorecard mode only)");
+  const r = resultsPayload(runId, hasMargin());
+  if (empty || !hasResults(run)) return { ...r, events: [], cuts: { by_tactic: [], by_depth_band: [], by_sku: [] }, readout: null };
+  return clone(r);
 }
 
 export async function getFact(runId: string, factId: string): Promise<FactMath> {

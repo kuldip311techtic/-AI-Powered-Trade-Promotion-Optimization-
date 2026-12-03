@@ -2,7 +2,7 @@
 // (same shapes as docs/api_contract.md); otherwise they hit the real backend at VITE_API_URL.
 import { USE_MOCKS } from "./config";
 import type {
-  DatasetDetail, EventDetail, FactMath, HealthOut, MappingUpdate, RecommendationsOut, RunList, RunOut, RunOverview, Scorecard, TacticResponseOut,
+  DatasetDetail, EventDetail, FactMath, HealthOut, MappingUpdate, RecommendationsOut, RunList, RunOut, RunOverview, Scorecard, ScorecardResults, TacticResponseOut,
 } from "./types";
 import { ApiError } from "./errors";
 import * as mock from "./mock/handlers";
@@ -61,6 +61,8 @@ export const api = {
   getEvent: (runId: string, eventId: string): Promise<EventDetail> =>
     USE_MOCKS ? mock.getEvent(runId, eventId) : request(`/runs/${enc(runId)}/events/${enc(eventId)}`),
   getTactics: (runId: string): Promise<TacticResponseOut> => (USE_MOCKS ? mock.getTactics(runId) : request(`/runs/${enc(runId)}/tactics`)),
+  /** scorecard mode only (404 for a classic-mode run) */
+  results: (runId: string): Promise<ScorecardResults> => (USE_MOCKS ? mock.results(runId) : request(`/runs/${enc(runId)}/results.json`)),
   getRecommendations: (runId: string): Promise<RecommendationsOut> =>
     USE_MOCKS ? mock.getRecommendations(runId) : request(`/runs/${enc(runId)}/recommendations`),
   /** fact ids contain ':' and may contain '>' '%' and spaces, so they are always URL-encoded */

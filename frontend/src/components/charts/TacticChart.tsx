@@ -44,7 +44,7 @@ function Panel({ sub, cells, domain, ticks, idx }: { sub: string; cells: TacticC
     const row: Row = { tactic: t, short: SHORT[t] ?? t };
     const byBand: Record<string, TacticCell> = {};
     cells.filter((c) => c.tactic === t).forEach((c) => {
-      row[c.depth_band] = c.avg_roi.value;
+      row[c.depth_band] = c.avg_roi.value ?? 0;
       byBand[c.depth_band] = c;
     });
     row.cells = byBand;
@@ -107,7 +107,7 @@ function Panel({ sub, cells, domain, ticks, idx }: { sub: string; cells: TacticC
 /** ROI by tactic x depth band, one small chart per subcategory (shared y-axis). Low-evidence cells are hatched. */
 export function TacticChart({ cells }: { cells: TacticCell[] }) {
   const subs = [...new Set(cells.map((c) => c.subcategory))].sort();
-  const vals = cells.map((c) => c.avg_roi.value);
+  const vals = cells.map((c) => c.avg_roi.value ?? 0);
   const STEP = 0.25;
   const lo = Math.floor(Math.min(-0.01, ...vals) / STEP) * STEP;
   const hi = Math.ceil(Math.max(0.51, ...vals) / STEP) * STEP;

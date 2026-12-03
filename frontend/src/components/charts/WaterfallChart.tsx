@@ -14,22 +14,26 @@ interface Step {
   tip: string;
 }
 
-function buildSteps(m: EventMetrics): Step[] {
-  const baseline = m.baseline_units.value;
-  const gross = m.gross_incremental_units.value;
-  const cann = m.cannibalized_units.value;
-  const dip = m.post_promo_dip_units.value;
-  const net = m.net_units.value;
+/** Scorecard mode leaves cannibalization out entirely: baseline + extra units - post-promo dip. */
+function buildSteps(m: EventMetrics, scorecard: boolean): Step[] {
+  const baseline = m.baseline_units.value ?? 0;
+  const gross = m.gross_incremental_units.value ?? 0;
+  const cann = scorecard ? 0 : m.cannibalized_units.value ?? 0;
+  const dip = m.post_promo_dip_units.value ?? 0;
+  const net = scorecard ? gross - dip : m.net_units.value ?? 0;
   let run = baseline;
   const steps: Step[] = [];
   steps.push({ name: "Baseline", kind: "total", base: 0, delta: baseline, label: fmtInt(baseline), factId: m.baseline_units.fact_id, tip: "Units expected without the promotion" });
   steps.push({ name: "Gross incremental", kind: "up", base: run, delta: gross, label: `+${fmtInt(gross)}`, factId: m.gross_incremental_units.fact_id, tip: "Extra units sold in promo weeks" });
   run += gross;
-  run -= cann;
-  steps.push({ name: "Cannibalized", kind: "down", base: Math.max(run, 0), delta: cann, label: `-${fmtInt(cann)}`, factId: m.cannibalized_units.fact_id, tip: "Units taken from sister SKUs" });
+  if (!scorecard) {
+    run -= cann;
+    steps.push({ name: "Cannibalized", kind: "down", base: Math.max(run, 0), delta: cann, label: `-${fmtInt(cann)}`, factId: m.cannibalized_units.fact_id, tip: "Units taken from sister SKUs" });
+  }
   run -= dip;
   steps.push({ name: "Post-promo dip", kind: "down", base: Math.max(run, 0), delta: dip, label: `-${fmtInt(dip)}`, factId: m.post_promo_dip_units.fact_id, tip: "Units lost after the promo ends" });
-  steps.push({ name: "Baseline + net", kind: "final", base: 0, delta: Math.max(baseline + net, 0), label: fmtInt(baseline + net), factId: m.net_units.fact_id, tip: `Net incremental ${net >= 0 ? "+" : ""}${fmtInt(net)} units` });
+  // scorecard mode: the result has no fact of its own (the net-units fact includes cannibalization), so the bar is not clickable
+  steps.push({ name: scorecard ? "Baseline + extra - dip" : "Baseline + net", kind: "final", base: 0, delta: Math.max(baseline + net, 0), label: fmtInt(baseline + net), factId: scorecard ? "" : m.net_units.fact_id, tip: `${scorecard ? "Extra units after the dip" : "Net incremental"} ${net >= 0 ? "+" : ""}${fmtInt(net)} units` });
   return steps;
 }
 
@@ -43,22 +47,22 @@ function Tip({ active, payload }: { active?: boolean; payload?: { payload: Step 
       <strong>{s.name}</strong>
       <div>{s.label} units</div>
       <div className="muted small">{s.tip}</div>
-      <div className="muted small">Click for the math</div>
+      {s.factId && <div className="muted small">Click for the math</div>}
     </div>
   );
 }
 
 /** Waterfall built from stacked bars: an invisible base + a coloured delta. */
-export function WaterfallChart({ metrics }: { metrics: EventMetrics }) {
+export function WaterfallChart({ metrics, scorecard = false }: { metrics: EventMetrics; scorecard?: boolean }) {
   const { open } = useMath();
-  const steps = buildSteps(metrics);
+  const steps = buildSteps(metrics, scorecard);
   return (
     <div>
       <ul className="legend" aria-label="Chart legend">
         <li><span className="swatch" style={{ background: "var(--wf-total)" }} aria-hidden="true" /> Baseline</li>
         <li><span className="swatch" style={{ background: "var(--wf-up)" }} aria-hidden="true" /> Added units (+)</li>
         <li><span className="swatch" style={{ background: "var(--wf-down)" }} aria-hidden="true" /> Lost units (-)</li>
-        <li><span className="swatch" style={{ background: "var(--wf-final)" }} aria-hidden="true" /> Baseline + net result</li>
+        <li><span className="swatch" style={{ background: "var(--wf-final)" }} aria-hidden="true" /> {scorecard ? "Baseline + extra units - dip" : "Baseline + net result"}</li>
       </ul>
       <div className="chart-box" style={{ height: 300 }}>
         <ResponsiveContainer width="100%" height="100%">
@@ -74,7 +78,7 @@ export function WaterfallChart({ metrics }: { metrics: EventMetrics }) {
               radius={[3, 3, 0, 0]}
               cursor="pointer"
               isAnimationActive={false}
-              onClick={(d: { payload?: Step }) => d.payload && open(d.payload.factId)}
+              onClick={(d: { payload?: Step }) => d.payload?.factId && open(d.payload.factId)}
             >
               {steps.map((s) => (
                 <Cell key={s.name} fill={COLOR[s.kind]} stroke="var(--surface)" strokeWidth={2} />

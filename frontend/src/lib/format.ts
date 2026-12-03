@@ -2,6 +2,20 @@ import type { Unit } from "../types";
 
 const INT = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
+/** What a missing number looks like on screen (never "NaN", "0" or blank). */
+export const NA = "n/a";
+/** Default hint for a missing ROI (the usual reason); results.json gives the exact one per event. */
+export const NA_ROI_REASON = "needs margin data";
+
+/** ROI ratio (0.2 = 20%) from results.json; null shows "n/a". */
+export function fmtRoi(v: number | null | undefined): string {
+  return v == null || Number.isNaN(v) ? NA : fmtPct(v * 100);
+}
+/** A percent number from results.json (25.3 = 25.3%); null shows "n/a". */
+export function fmtPctOrNA(v: number | null | undefined): string {
+  return v == null || Number.isNaN(v) ? NA : fmtPct(v);
+}
+
 export function fmtInt(v: number): string {
   return INT.format(Math.round(v));
 }
@@ -26,7 +40,8 @@ export function fmtPct(v: number): string {
  *  units / count -> integer with thousands separators
  *  weeks -> "2 weeks"
  */
-export function formatValue(value: number, unit: Unit): string {
+export function formatValue(value: number | null | undefined, unit: Unit): string {
+  if (value == null || Number.isNaN(value)) return NA;
   switch (unit) {
     case "usd":
       return fmtUsd(value);

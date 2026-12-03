@@ -222,15 +222,15 @@ function ActionBar({ cards, filter, setFilter, sort, setSort, shown }: {
 function RoiRange({ r, lo, hi }: { r: ShortlistRow; lo: number; hi: number }) {
   const span = hi - lo || 1;
   const pos = (v: number) => `${Math.max(0, Math.min(100, ((v - lo) / span) * 100))}%`;
-  const left = pos(r.roi_min.value);
-  const width = `${Math.max(1.5, ((r.roi_max.value - r.roi_min.value) / span) * 100)}%`;
+  const left = pos(r.roi_min.value ?? 0);
+  const width = `${Math.max(1.5, (((r.roi_max.value ?? 0) - (r.roi_min.value ?? 0)) / span) * 100)}%`;
   return (
     <div className="roi-range">
       <span className="rr-min"><Num metric={r.roi_min} /></span>
       <span className="roi-track" aria-hidden="true">
         <span className="roi-zero" style={{ left: pos(0) }} />
         <span className="roi-fill" style={{ left, width }} />
-        <span className="roi-avg" style={{ left: pos(r.avg_roi.value) }} />
+        <span className="roi-avg" style={{ left: pos(r.avg_roi.value ?? 0) }} />
       </span>
       <span><Num metric={r.roi_max} /></span>
     </div>
@@ -238,8 +238,8 @@ function RoiRange({ r, lo, hi }: { r: ShortlistRow; lo: number; hi: number }) {
 }
 
 function Shortlist({ rows, names }: { rows: ShortlistRow[]; names: Map<string, string> }) {
-  const lo = Math.min(0, ...rows.map((r) => r.roi_min.value));
-  const hi = Math.max(0, ...rows.map((r) => r.roi_max.value));
+  const lo = Math.min(0, ...rows.map((r) => r.roi_min.value ?? 0));
+  const hi = Math.max(0, ...rows.map((r) => r.roi_max.value ?? 0));
   return (
     <div className="table-wrap">
       <table className="table table-zebra short-table" data-testid="shortlist">
@@ -267,7 +267,7 @@ function Shortlist({ rows, names }: { rows: ShortlistRow[]; names: Map<string, s
               <td>{r.tactic}</td>
               <td>{r.depth_band}</td>
               <td className="r"><FactNum factId={shortlistEventsFact(r.rank)} label="Events in combination" value={r.n_events} unit="count" /></td>
-              <td className={`r avg-roi ${r.avg_roi.value < 0 ? "roi-neg" : "roi-pos"}`}><Num metric={r.avg_roi} /></td>
+              <td className={`r avg-roi ${(r.avg_roi.value ?? 0) < 0 ? "roi-neg" : "roi-pos"}`}><Num metric={r.avg_roi} /></td>
               <td className="cell-bar"><RoiRange r={r} lo={lo} hi={hi} /></td>
             </tr>
           ))}

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.config import load_config
 from app.db import tenant as T
 from app.db.models import (
     AnalysisRun,
@@ -103,6 +104,7 @@ def _run_out(session: Session, run: AnalysisRun) -> S.RunOut:
         message=run.message,
         n_events=n_events,
         llm_cost_usd=round(cost, 6),
+        mode=(run.config_snapshot or {}).get("mode", "classic"),
     )
 
 
@@ -173,6 +175,7 @@ def health(session: Session = Depends(get_session)):
         tenant_id=T.current_tenant_id(),
         engine_version=analysis_svc.ENGINE_VERSION,
         llm_mode="llm" if api_key() else "template",
+        mode=load_config().get("mode", "classic"),
     )
 
 
@@ -232,7 +235,7 @@ def create_run(body: S.RunCreate, session: Session = Depends(get_session)):
         session.rollback()
         failed = T.get_by_id(session, AnalysisRun, run_id)
         reason = (failed.message if failed is not None else None) or analysis_svc.failure_message(exc)
-        raise HTTPException(500, f"{reason} (run {run_id}; see Past runs)") from exc
+        raise HTTPException(500, f"{reason} (run {run_id})") from exc
     return _run_out(session, run)
 
 
@@ -423,6 +426,20 @@ def recommendations(run_id: str, session: Session = Depends(get_session)):
         cards=[_card(r) for r in recs],
         shortlist=shortlist,
     )
+
+
+# ---- 12. scorecard results export
+@router.get(
+    "/runs/{run_id}/results.json",
+    response_model=S.ScorecardResults,
+    response_model_by_alias=True,
+    responses={404: {"model": S.ErrorOut}},
+)
+def results_json(run_id: str, session: Session = Depends(get_session)):
+    run = _get_run(session, run_id)
+    if not run.results:
+        raise HTTPException(404, "this run has no results JSON (scorecard mode only)")
+    return run.results
 
 
 # ---- 11. facts

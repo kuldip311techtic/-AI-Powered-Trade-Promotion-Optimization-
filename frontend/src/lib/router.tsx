@@ -2,6 +2,7 @@
 import { useEffect, useState, type AnchorHTMLAttributes } from "react";
 
 export type Route =
+  | { name: "home"; runId?: string }
   | { name: "upload"; datasetId?: string }
   | { name: "runs" }
   | { name: "overview"; runId: string }
@@ -17,7 +18,7 @@ export interface Location {
 }
 
 export function parseHash(hash: string): Location {
-  const raw = hash.replace(/^#/, "") || "/upload";
+  const raw = hash.replace(/^#/, "") || "/";
   const [pathPart, queryPart = ""] = raw.split("?");
   const path = pathPart.startsWith("/") ? pathPart : `/${pathPart}`;
   const seg = path.split("/").filter(Boolean).map((s) => {
@@ -28,7 +29,9 @@ export function parseHash(hash: string): Location {
     }
   });
   let route: Route = { name: "notfound", path };
-  if (seg.length === 0 || (seg[0] === "upload" && seg.length <= 2)) route = { name: "upload", datasetId: seg[1] };
+  if (seg.length === 0) route = { name: "home" };
+  else if (seg[0] === "scorecard" && seg.length <= 2) route = { name: "home", runId: seg[1] };
+  else if (seg[0] === "upload" && seg.length <= 2) route = { name: "upload", datasetId: seg[1] };
   else if (seg[0] === "runs" && seg.length === 1) route = { name: "runs" };
   else if (seg[0] === "runs" && seg.length === 2) route = { name: "overview", runId: seg[1] };
   else if (seg[0] === "runs" && seg[2] === "scorecard" && seg.length === 3) route = { name: "scorecard", runId: seg[1] };
@@ -62,6 +65,8 @@ export function setQuery(params: Record<string, string | null>) {
 }
 
 export const paths = {
+  /** the one-page Scorecard (scorecard mode home); without a run id it shows the latest completed run */
+  home: (runId?: string) => (runId ? `#/scorecard/${encodeURIComponent(runId)}` : "#/"),
   upload: (datasetId?: string) => `#/upload${datasetId ? `/${encodeURIComponent(datasetId)}` : ""}`,
   runs: () => "#/runs",
   overview: (runId: string) => `#/runs/${encodeURIComponent(runId)}`,

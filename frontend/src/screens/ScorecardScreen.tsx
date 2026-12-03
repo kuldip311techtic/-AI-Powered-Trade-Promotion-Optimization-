@@ -4,16 +4,21 @@ import { VerdictChip } from "../components/Badges";
 import { Num } from "../components/MathPanel";
 import { AsyncBoundary, EmptyState, PageHead, Skeleton } from "../components/States";
 import { fmtInt, fmtShortDate } from "../lib/format";
+import { useIsScorecard } from "../lib/mode";
 import { Link, navigate, paths, setQuery, useLocation } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
+import { useResults } from "../lib/useResults";
 import type { ScorecardRow, Verdict } from "../types";
 
-const VERDICTS: Verdict[] = ["Strong", "Profitable", "Loser"];
-const VERDICT_ORDER: Record<string, number> = { Strong: 0, Profitable: 1, Loser: 2 };
+const CLASSIC_VERDICTS: Verdict[] = ["Strong", "Profitable", "Loser"];
+const SCORECARD_VERDICTS: Verdict[] = ["Worked", "Broke even", "Lost money"];
+// best to worst; labels not listed here (unknown) sort last
+const VERDICT_ORDER: Record<string, number> = { Strong: 0, Worked: 0, Profitable: 1, "Broke even": 1, Loser: 2, "Lost money": 2, "n/a": 3 };
 const PAGE_SIZES = [25, 50, 100];
 
 type SortKey = "event_code" | "product" | "retailer" | "tactic" | "depth" | "start_date" | "lift" | "gross" | "net" | "spend" | "margin" | "roi" | "verdict";
-const ACCESSORS: Record<SortKey, (r: ScorecardRow) => number | string> = {
+// null (e.g. ROI without margin data) always sorts last, in either direction
+const ACCESSORS: Record<SortKey, (r: ScorecardRow) => number | string | null> = {
   event_code: (r) => r.event_code,
   product: (r) => r.product_name || r.sku,
   retailer: (r) => r.retailer,
@@ -30,7 +35,8 @@ const ACCESSORS: Record<SortKey, (r: ScorecardRow) => number | string> = {
 };
 
 // width in px; the product column takes whatever is left
-const COLUMNS: { key: SortKey; label: string; num?: boolean; w?: number }[] = [
+type Column = { key: SortKey; label: string; num?: boolean; w?: number };
+const COLUMNS: Column[] = [
   { key: "event_code", label: "Event", w: 112 },
   { key: "product", label: "Product" },
   { key: "retailer", label: "Retailer", w: 84 },
@@ -45,6 +51,9 @@ const COLUMNS: { key: SortKey; label: string; num?: boolean; w?: number }[] = [
   { key: "roi", label: "ROI", num: true, w: 66 },
   { key: "verdict", label: "Verdict", w: 106 },
 ];
+
+/** Scorecard mode: "Gross units" becomes "Extra units" and the net-units column (it includes cannibalization) goes away. */
+const SCORECARD_COLUMNS: Column[] = COLUMNS.filter((c) => c.key !== "net").map((c) => (c.key === "gross" ? { ...c, label: "Extra units" } : c));
 
 function Select({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
   return (
@@ -70,7 +79,12 @@ function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }
 }
 
 export function ScorecardScreen({ runId }: { runId: string }) {
+  const sc = useIsScorecard();
+  const columns = sc ? SCORECARD_COLUMNS : COLUMNS;
   const state = useAsync(() => api.getScorecard(runId), [runId]);
+  const results = useResults(runId);
+  // per-event extras from results.json (joined on event code); missing if that request fails, which is not fatal
+  const extra = useMemo(() => new Map((results.data?.events ?? []).map((e) => [e.event_code, e])), [results.data]);
   const { query } = useLocation();
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "roi", dir: "desc" });
   const [page, setPage] = useState(0);
@@ -86,12 +100,18 @@ export function ScorecardScreen({ runId }: { runId: string }) {
   const [search, setSearch] = useState(f.q);
   useEffect(() => setSearch(f.q), [f.q]);
 
-  const toggleVerdict = (v: Verdict) => {
+  const toggleVerdict = (v: string) => {
     const next = f.verdicts.includes(v) ? f.verdicts.filter((x) => x !== v) : [...f.verdicts, v];
     setQuery({ verdict: next.join(",") });
   };
 
   const rows = state.data?.rows ?? [];
+  // the mode's usual labels plus any other label present in the data (never drop an unknown one)
+  const verdictOptions = useMemo(() => {
+    const base = sc ? SCORECARD_VERDICTS : CLASSIC_VERDICTS;
+    const extraLabels = [...new Set(rows.map((r) => r.verdict))].filter((v) => !base.includes(v));
+    return [...base, ...extraLabels];
+  }, [rows, sc]);
   const opts = useMemo(
     () => ({
       retailer: [...new Set(rows.map((r) => r.retailer))].sort(),
@@ -114,6 +134,7 @@ export function ScorecardScreen({ runId }: { runId: string }) {
     return out.sort((a, b) => {
       const x = acc(a);
       const y = acc(b);
+      if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;
       const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
       return sort.dir === "asc" ? c : -c;
     });
@@ -134,7 +155,7 @@ export function ScorecardScreen({ runId }: { runId: string }) {
 
   return (
     <div className="stack">
-      <PageHead title="Event scorecard" sub="One row per promotion event: lift, trade spend, incremental margin and ROI. Click a number for the math, a row to open the event." />
+      <PageHead title="Event scorecard" sub={`One row per promotion event: lift, ${sc ? "extra units, " : ""}trade spend, incremental margin and ROI. Click a number for the math, a row to open the event.`} />
       <AsyncBoundary
         state={state}
         errorTitle="Could not load the scorecard"
@@ -167,7 +188,7 @@ export function ScorecardScreen({ runId }: { runId: string }) {
               <div className="field compact">
                 <span>Verdict</span>
                 <div className="chips">
-                  {VERDICTS.map((v) => {
+                  {verdictOptions.map((v) => {
                     const on = f.verdicts.includes(v);
                     return (
                       <button key={v} type="button" className={`chip-btn ${on ? "on" : ""}`} aria-pressed={on} onClick={() => toggleVerdict(v)}>
@@ -191,7 +212,7 @@ export function ScorecardScreen({ runId }: { runId: string }) {
                 {f.sku && <ActiveChip label={`SKU: ${f.sku}`} onRemove={() => setQuery({ sku: null })} />}
                 {f.tactic && <ActiveChip label={`Tactic: ${f.tactic}`} onRemove={() => setQuery({ tactic: null })} />}
                 {f.verdicts.map((v) => (
-                  <ActiveChip key={v} label={`Verdict: ${v}`} onRemove={() => toggleVerdict(v as Verdict)} />
+                  <ActiveChip key={v} label={`Verdict: ${v}`} onRemove={() => toggleVerdict(v)} />
                 ))}
                 <button type="button" className="link-btn" onClick={clear}>Clear all</button>
               </div>
@@ -204,16 +225,21 @@ export function ScorecardScreen({ runId }: { runId: string }) {
               </div>
             ) : (
               <>
+                {sc && rows.some((r) => r.roi.value == null) && (
+                  <p className="muted small" style={{ margin: "0 20px 10px" }} data-testid="roi-na-note">
+                    ROI shows n/a where there is no margin or spend data for the event (hover for the reason).
+                  </p>
+                )}
                 <div className="sc-scroll">
                   <table className="table table-zebra sc-table" data-testid="scorecard-table">
                     <colgroup>
-                      {COLUMNS.map((c) => (
+                      {columns.map((c) => (
                         <col key={c.key} style={c.w ? { width: c.w } : undefined} />
                       ))}
                     </colgroup>
                     <thead>
                       <tr>
-                        {COLUMNS.map((c) => (
+                        {columns.map((c) => (
                           <th key={c.key} scope="col" className={c.num ? "r" : ""} aria-sort={sort.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
                             <button
                               type="button"
@@ -239,6 +265,9 @@ export function ScorecardScreen({ runId }: { runId: string }) {
                           <td className="cell-prod" title={`${r.product_name} (${r.sku}, ${r.subcategory})`}>
                             <div className="pn">{r.product_name}</div>
                             <div className="ps">{r.sku} &middot; {r.subcategory}</div>
+                            {extra.get(r.event_code)?.limited_baseline && (
+                              <span className="chip low-ev" style={{ marginTop: 3, fontSize: 11, whiteSpace: "normal" }} title="Fewer clean weeks than the baseline needs, so the extra-units figure is less certain" data-testid="limited-baseline">Not enough baseline data</span>
+                            )}
                           </td>
                           <td title={r.retailer}>{r.retailer}</td>
                           <td title={r.tactic}>{r.tactic}</td>
@@ -249,10 +278,10 @@ export function ScorecardScreen({ runId }: { runId: string }) {
                           </td>
                           <td className="r"><Num metric={r.lift_pct} /></td>
                           <td className="r"><Num metric={r.gross_incremental_units} /></td>
-                          <td className="r"><Num metric={r.net_units} /></td>
+                          {!sc && <td className="r"><Num metric={r.net_units} /></td>}
                           <td className="r"><Num metric={r.trade_spend} /></td>
-                          <td className="r"><Num metric={r.incremental_margin} /></td>
-                          <td className="r roi-cell"><Num metric={r.roi} /></td>
+                          <td className="r"><Num metric={r.incremental_margin} naReason={extra.get(r.event_code)?.roi_reason ?? "needs margin data"} /></td>
+                          <td className="r roi-cell"><Num metric={r.roi} naReason={extra.get(r.event_code)?.roi_reason ?? "needs margin data"} /></td>
                           <td><VerdictChip verdict={r.verdict} /></td>
                         </tr>
                       ))}

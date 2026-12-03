@@ -31,7 +31,9 @@ from app.engine.ingest import promo_weeks  # noqa: E402
 from eval import hand_check as H  # noqa: E402
 
 INPUT = Font(color="0000FF")  # typed raw input (csv / config)
-ENGINE_FILL = PatternFill("solid", fgColor="FCE4D6")  # engine-produced input (baseline, flags, residual std)
+ENGINE_FILL = PatternFill(
+    "solid", fgColor="FCE4D6"
+)  # engine-produced input (baseline, flags, residual std)
 RESULT_FILL = PatternFill("solid", fgColor="E2EFDA")
 HEAD = Font(bold=True)
 DATE_FMT = "yyyy-mm-dd"
@@ -40,7 +42,11 @@ R0 = 21  # first row of the weeks table on every event sheet
 
 # ------------------------------------------------------------ selection (engine results only)
 def build_context(
-    code: str, c: dict, raw_sales: pd.DataFrame, raw_promos: pd.DataFrame, raw_products: pd.DataFrame
+    code: str,
+    c: dict,
+    raw_sales: pd.DataFrame,
+    raw_promos: pd.DataFrame,
+    raw_products: pd.DataFrame,
 ):
     """Everything one event sheet needs.
 
@@ -60,7 +66,10 @@ def build_context(
         or promo["flags"]
     ):
         return None
-    pw = [pd.Timestamp(d) for d in promo_weeks(promo["start_date"], promo["end_date"], cfg)]
+    pw = [
+        pd.Timestamp(d)
+        for d in promo_weeks(promo["start_date"], promo["end_date"], cfg)
+    ]
     weeks = (
         [pw[0] - timedelta(days=14), pw[0] - timedelta(days=7)]
         + pw
@@ -70,18 +79,27 @@ def build_context(
     base["week_ending"] = pd.to_datetime(base["week_ending"])
     rs = raw_sales.copy()
     rs["week_ending"] = pd.to_datetime(rs["week_ending"], errors="coerce")
-    rs = rs.dropna(subset=["week_ending"]).drop_duplicates(["sku", "retailer", "week_ending"], keep=False)
+    rs = rs.dropna(subset=["week_ending"]).drop_duplicates(
+        ["sku", "retailer", "week_ending"], keep=False
+    )
 
     def series(sku, retailer):
-        b = base[(base["sku"] == sku) & (base["retailer"] == retailer)].set_index("week_ending")
-        r = rs[(rs["sku"] == sku) & (rs["retailer"] == retailer)].set_index("week_ending")
+        b = base[(base["sku"] == sku) & (base["retailer"] == retailer)].set_index(
+            "week_ending"
+        )
+        r = rs[(rs["sku"] == sku) & (rs["retailer"] == retailer)].set_index(
+            "week_ending"
+        )
         return b, r
 
     b, r = series(ev["sku"], ev["retailer"])
     for w in weeks:
         if w not in b.index or w not in r.index:
             return None
-        if abs(float(b.loc[w, "actual_units"]) - float(r.loc[w, "units"])) > 1e-9 or b.loc[w, "is_excluded"]:
+        if (
+            abs(float(b.loc[w, "actual_units"]) - float(r.loc[w, "units"])) > 1e-9
+            or b.loc[w, "is_excluded"]
+        ):
             return None
         if (
             bool(b.loc[w, "is_promo"]) != (w in pw)
@@ -101,7 +119,10 @@ def build_context(
     ]
     victims = []
     for v in sorted(
-        prod.index[(prod["subcategory"] == prod.loc[ev["sku"], "subcategory"]) & (prod.index != ev["sku"])]
+        prod.index[
+            (prod["subcategory"] == prod.loc[ev["sku"], "subcategory"])
+            & (prod.index != ev["sku"])
+        ]
     ):
         vb, vr = series(v, ev["retailer"])
         if vb.empty:
@@ -111,10 +132,17 @@ def build_context(
             if (
                 w not in vb.index
                 or w not in vr.index
-                or abs(float(vb.loc[w, "actual_units"]) - float(vr.loc[w, "units"])) > 1e-9
+                or abs(float(vb.loc[w, "actual_units"]) - float(vr.loc[w, "units"]))
+                > 1e-9
             ):
                 return None
-            elig = int(not (vb.loc[w, "is_promo"] or vb.loc[w, "is_post_promo"] or vb.loc[w, "is_excluded"]))
+            elig = int(
+                not (
+                    vb.loc[w, "is_promo"]
+                    or vb.loc[w, "is_post_promo"]
+                    or vb.loc[w, "is_excluded"]
+                )
+            )
             rows.append(
                 {
                     "week": w,
@@ -164,13 +192,17 @@ def select_events(c: dict, raw: dict) -> list[dict]:
 
     def ctx(code):
         if code not in ctx_cache:
-            ctx_cache[code] = build_context(code, c, raw["sales"], raw["promos"], raw["products"])
+            ctx_cache[code] = build_context(
+                code, c, raw["sales"], raw["promos"], raw["products"]
+            )
         return ctx_cache[code]
 
     taken: list = []
 
     def first_clean(frame: pd.DataFrame, sort_cols, ascending):
-        for code in frame.sort_values(sort_cols + ["event_code"], ascending=ascending + [True])["event_code"]:
+        for code in frame.sort_values(
+            sort_cols + ["event_code"], ascending=ascending + [True]
+        )["event_code"]:
             if code not in taken and ctx(code) is not None:
                 taken.append(code)
                 return ctx(code)
@@ -227,9 +259,9 @@ def pick_fallback_candidate(c: dict, raw: dict, taken: list[str]) -> dict:
         x = build_context(code, c, raw["sales"], raw["promos"], raw["products"])
         if x is None:
             continue
-        s = base[(base["sku"] == x["ev"]["sku"]) & (base["retailer"] == x["ev"]["retailer"])][
-            "week_ending"
-        ].sort_values()
+        s = base[
+            (base["sku"] == x["ev"]["sku"]) & (base["retailer"] == x["ev"]["retailer"])
+        ]["week_ending"].sort_values()
         first_w, last_w = x["weeks"][2], x["weeks"][-3]
         if (s < first_w).sum() >= 14 and (s > last_w).sum() >= 8:
             return x
@@ -255,12 +287,19 @@ def put(ws, ref, value, kind=None, fmt=None, bold=False):
     return cell
 
 
-def write_event_sheet(wb, n: int, x: dict, why: str, fb_sheet: str | None, fb_cols: dict | None):
+def write_event_sheet(
+    wb, n: int, x: dict, why: str, fb_sheet: str | None, fb_cols: dict | None
+):
     code, ev, cfg = x["code"], x["ev"], x["cfg"]
     name = f"E{n}_{code}"
     ws = wb.create_sheet(name)
     M = cfg["metrics"]
-    put(ws, "A1", f"Event {n}: {code}  ({ev['tactic']}, {ev['sku']} at {ev['retailer']})", bold=True)
+    put(
+        ws,
+        "A1",
+        f"Event {n}: {code}  ({ev['tactic']}, {ev['sku']} at {ev['retailer']})",
+        bold=True,
+    )
     put(ws, "A2", why)
     put(
         ws,
@@ -274,8 +313,16 @@ def write_event_sheet(wb, n: int, x: dict, why: str, fb_sheet: str | None, fb_co
         ("SKU", ev["sku"], None),
         ("Retailer", ev["retailer"], None),
         ("Tactic", ev["tactic"], None),
-        ("Promo start_date (promotions.csv)", pd.Timestamp(rp["start_date"]).date(), DATE_FMT),
-        ("Promo end_date (promotions.csv)", pd.Timestamp(rp["end_date"]).date(), DATE_FMT),
+        (
+            "Promo start_date (promotions.csv)",
+            pd.Timestamp(rp["start_date"]).date(),
+            DATE_FMT,
+        ),
+        (
+            "Promo end_date (promotions.csv)",
+            pd.Timestamp(rp["end_date"]).date(),
+            DATE_FMT,
+        ),
         ("discount_per_unit (promotions.csv)", float(rp["discount_per_unit"]), "0.00"),
         ("fixed_fee (promotions.csv)", float(rp["fixed_fee"]), "0.00"),
         ("list_price (products.csv)", x["list_price"], "0.00"),
@@ -296,7 +343,10 @@ def write_event_sheet(wb, n: int, x: dict, why: str, fb_sheet: str | None, fb_co
         ("noise_band_floor_units (config)", M["noise_band_floor_units"]),
         ("dip_sigma (config)", M["dip_sigma"]),
         ("post_promo_weeks (config)", M["post_promo_weeks"]),
-        ("week_alignment min_days of 7 (config)", cfg["ingestion"]["week_alignment"]["min_days"]),
+        (
+            "week_alignment min_days of 7 (config)",
+            cfg["ingestion"]["week_alignment"]["min_days"],
+        ),
         ("ROI >= this is Strong (config)", M["roi"]["strong"]),
         ("ROI >= this is Profitable (config)", M["roi"]["loser"]),
     ]
@@ -335,13 +385,23 @@ def write_event_sheet(wb, n: int, x: dict, why: str, fb_sheet: str | None, fb_co
         put(ws, f"B{r}", o["units"], "input")
         put(ws, f"C{r}", o["price"], "input", "0.00")
         put(ws, f"D{r}", o["baseline"], "engine", "0.000")
-        put(ws, f"E{r}", f"='{fb_sheet}'!{CL(fb_cols[i])}7" if fb_sheet else f"=D{r}", fmt="0.000")
+        put(
+            ws,
+            f"E{r}",
+            f"='{fb_sheet}'!{CL(fb_cols[i])}7" if fb_sheet else f"=D{r}",
+            fmt="0.000",
+        )
         put(ws, f"F{r}", f"=MAX(0,MIN($B$9,A{r})-MAX($B$8,A{r}-6)+1)")
         put(ws, f"G{r}", f"=IF(F{r}>=$E$8,1,0)")
         put(ws, f"H{r}", f"=IF(AND(G{r}=0,A{r}>$E$13,A{r}<=$E$13+7*$E$7),1,0)")
         put(ws, f"I{r}", f"=G{r}*(B{r}-E{r})", fmt="0.000")
         put(ws, f"J{r}", f"=E{r}-B{r}", fmt="0.000")
-        put(ws, f"K{r}", f"=IF(H{r}=1,IF(J{r}>MAX($E$6*$E$11*E{r},$E$5),J{r},0),0)", fmt="0.000")
+        put(
+            ws,
+            f"K{r}",
+            f"=IF(H{r}=1,IF(J{r}>MAX($E$6*$E$11*E{r},$E$5),J{r},0),0)",
+            fmt="0.000",
+        )
         put(ws, f"L{r}", f"=G{r}*B{r}")
         if fb_sheet:
             put(ws, f"M{r}", f"=E{r}-D{r}", fmt="0.0000")
@@ -385,7 +445,12 @@ def write_event_sheet(wb, n: int, x: dict, why: str, fb_sheet: str | None, fb_co
             put(ws, f"D{r}", o["elig"], "engine")
             put(ws, f"E{r}", f"=C{r}-B{r}", fmt="0.000")
             put(ws, f"F{r}", f"=MAX($E$4*$J${h}*C{r},$E$5)", fmt="0.000")
-            put(ws, f"G{r}", f"=IF(AND($G{own_r}=1,D{r}=1,E{r}>F{r}),E{r},0)", fmt="0.000")
+            put(
+                ws,
+                f"G{r}",
+                f"=IF(AND($G{own_r}=1,D{r}=1,E{r}>F{r}),E{r},0)",
+                fmt="0.000",
+            )
         tot = h + 2 + nw
         put(ws, f"A{tot}", "Cannibalized units from this victim", bold=True)
         put(ws, f"G{tot}", f"=SUM(G{h + 2}:G{h + 1 + nw})", fmt="0.000")
@@ -399,32 +464,63 @@ def write_event_sheet(wb, n: int, x: dict, why: str, fb_sheet: str | None, fb_co
     rng = lambda col: f"{col}{R0}:{col}{r1}"  # noqa: E731
     put(ws, "G4", "RESULTS (all formulas)", bold=True)
     res = [
-        ("Baseline units (promo weeks)", f"=SUMPRODUCT({rng('G')},{rng('E')})", "0.000"),
+        (
+            "Baseline units (promo weeks)",
+            f"=SUMPRODUCT({rng('G')},{rng('E')})",
+            "0.000",
+        ),
         ("Actual units (promo weeks)", f"=SUM({rng('L')})", "0.000"),
-        ("Gross incremental units = sum(actual - baseline), promo weeks", f"=SUM({rng('I')})", "0.000"),
+        (
+            "Gross incremental units = sum(actual - baseline), promo weeks",
+            f"=SUM({rng('I')})",
+            "0.000",
+        ),
         ("Lift = gross / baseline", "=H7/H5", "0.0000"),
-        (f"Post-promo dip units ({M['dip_sigma']} sigma rule)", f"=SUM({rng('K')})", "0.000"),
+        (
+            f"Post-promo dip units ({M['dip_sigma']} sigma rule)",
+            f"=SUM({rng('K')})",
+            "0.000",
+        ),
         ("Cannibalized units (sum of victims)", f"=SUM(K5:K{vlast})", "0.000"),
         ("Net units = gross - cannibalized - dip", "=H7-H10-H9", "0.000"),
-        ("Trade spend = discount x ALL promo-week units + fixed fee", "=B10*H6+B11", "0.00"),
+        (
+            "Trade spend = discount x ALL promo-week units + fixed fee",
+            "=B10*H6+B11",
+            "0.00",
+        ),
         (
             "Incremental margin = gross x m - cannibalized x m(victim) - dip x m",
             f"=H7*B14-SUM(M5:M{vlast})-H9*B14",
             "0.00",
         ),
-        ("ROI = (incremental margin - trade spend) / trade spend", "=(H13-H12)/H12", "0.0000"),
+        (
+            "ROI = (incremental margin - trade spend) / trade spend",
+            "=(H13-H12)/H12",
+            "0.0000",
+        ),
         ("Verdict", '=IF(H14>=E9,"Strong",IF(H14>=E10,"Profitable","Loser"))', None),
     ]
     for i, (lab, f, fmt) in enumerate(res):
         put(ws, f"G{5 + i}", lab)
         put(ws, f"H{5 + i}", f, "result", fmt)
-    for col, wd in zip("ABCDEFGHIJKLM", (34, 16, 14, 16, 16, 14, 40, 16, 16, 20, 14, 16, 18), strict=False):
+    for col, wd in zip(
+        "ABCDEFGHIJKLM",
+        (34, 16, 14, 16, 16, 14, 40, 16, 16, 20, 14, 16, 18),
+        strict=False,
+    ):
         ws.column_dimensions[col].width = wd
     return name
 
 
 def write_fallback_sheet(
-    wb, n: int, x: dict, event_sheet: str, series: pd.DataFrame, si: list, raw_units: dict, cfg: dict
+    wb,
+    n: int,
+    x: dict,
+    event_sheet: str,
+    series: pd.DataFrame,
+    si: list,
+    raw_units: dict,
+    cfg: dict,
 ):
     """Full-series fallback baseline, as formulas.
 
@@ -493,14 +589,24 @@ def write_fallback_sheet(
         D, S = CL(dc), CL(sc)
         put(ws, f"{D}3", f"='{event_sheet}'!A{R0 + t}", fmt=DATE_FMT)
         put(ws, f"{D}4", f"={D}3-$A${f0}")
-        put(ws, f"{D}5", f"=INDEX($H${f0}:$H${f1},MATCH({D}3,$A${f0}:$A${f1},0))", fmt="0.0000")
+        put(
+            ws,
+            f"{D}5",
+            f"=INDEX($H${f0}:$H${f1},MATCH({D}3,$A${f0}:$A${f1},0))",
+            fmt="0.0000",
+        )
         put(ws, f"{D}6", f"=MEDIAN({S}{f0}:{S}{f1})", fmt="0.000")
         put(ws, f"{D}7", f"={D}6*{D}5", "result", "0.000")
         put(ws, f"{D}8", "distance", bold=True)
         put(ws, f"{S}8", "selected", bold=True)
         for i in range(len(series)):
             r = f0 + i
-            put(ws, f"{D}{r}", f'=IF($F{r}=1,ABS($J{r}-{D}$4)+ROW()*0.000000001,"")', fmt="0.000000000")
+            put(
+                ws,
+                f"{D}{r}",
+                f'=IF($F{r}=1,ABS($J{r}-{D}$4)+ROW()*0.000000001,"")',
+                fmt="0.000000000",
+            )
             put(
                 ws,
                 f"{S}{r}",
@@ -545,14 +651,19 @@ def build():
     first_w, last_w = fbx["weeks"][2], fbx["weeks"][-3]
     keep_from = (first_w - timedelta(days=7 * 12)).strftime("%Y-%m-%d")
     keep_to = (last_w + timedelta(days=7 * 6)).strftime("%Y-%m-%d")
-    files = H.trim_series_files(H.read_split_files("test"), sku, ret, keep_from, keep_to)
+    files = H.trim_series_files(
+        H.read_split_files("test"), sku, ret, keep_from, keep_to
+    )
 
     captured: dict = {}
     orig = engine_analysis._fit_fallback
 
-    def spy(s, clean, si_sub, cfg):  # records the seasonal index the engine used for the series
+    def spy(
+        s, clean, si_sub, cfg
+    ):  # records the seasonal index the engine used for the series
         captured[(s["sku"].iloc[0], s["retailer"].iloc[0])] = [
-            float(si_sub.get(int(w), 1.0)) if si_sub else 1.0 for w in engine_analysis._woy(s["we"])
+            float(si_sub.get(int(w), 1.0)) if si_sub else 1.0
+            for w in engine_analysis._woy(s["we"])
         ]
         return orig(s, clean, si_sub, cfg)
 
@@ -566,19 +677,24 @@ def build():
         "promos": pd.read_csv(io.BytesIO(dict(files)["promotions.csv"])),
         "products": raw["products"],
     }
-    fbx = build_context(fbx["code"], fb_collected, fb_raw["sales"], fb_raw["promos"], fb_raw["products"])
+    fbx = build_context(
+        fbx["code"], fb_collected, fb_raw["sales"], fb_raw["promos"], fb_raw["products"]
+    )
     if fbx is None or fbx["method"] != "fallback_median":
         raise RuntimeError(
             f"fallback fixture did not produce a clean fallback_median case: {fbx and fbx['method']}"
         )
     fb_series = fb_collected["baseline"][
-        (fb_collected["baseline"]["sku"] == sku) & (fb_collected["baseline"]["retailer"] == ret)
+        (fb_collected["baseline"]["sku"] == sku)
+        & (fb_collected["baseline"]["retailer"] == ret)
     ].copy()
     fb_series["week_ending"] = pd.to_datetime(fb_series["week_ending"])
     fb_series = fb_series.sort_values("week_ending")
     raw_units = {
         pd.Timestamp(r.week_ending): float(r.units)
-        for r in fb_raw["sales"][(fb_raw["sales"]["sku"] == sku) & (fb_raw["sales"]["retailer"] == ret)]
+        for r in fb_raw["sales"][
+            (fb_raw["sales"]["sku"] == sku) & (fb_raw["sales"]["retailer"] == ret)
+        ]
         .assign(week_ending=lambda d: pd.to_datetime(d["week_ending"], errors="coerce"))
         .itertuples()
     }
@@ -617,7 +733,10 @@ def build():
             # event sheet first (the calc sheet links back to its week column), fallback sheet second,
             # then relink
             name = f"E{n}_{p['ctx']['code']}"
-            fb_name, cols = f"E{n}_fallback_calc", {t: 13 + 2 * t for t in range(len(p["ctx"]["weeks"]))}
+            fb_name, cols = (
+                f"E{n}_fallback_calc",
+                {t: 13 + 2 * t for t in range(len(p["ctx"]["weeks"]))},
+            )
             write_event_sheet(wb, n, p["ctx"], p["why"], fb_name, cols)
             write_fallback_sheet(wb, n, p["ctx"], name, fb_series, si, raw_units, cfg)
         else:
@@ -625,7 +744,12 @@ def build():
         sheets.append((n, name, p))
 
     # ---- Summary sheet
-    put(summary, "A1", "Hand-check summary: Excel formulas (column C) vs the engine (column D)", bold=True)
+    put(
+        summary,
+        "A1",
+        "Hand-check summary: Excel formulas (column C) vs the engine (column D)",
+        bold=True,
+    )
     put(
         summary,
         "A2",
@@ -643,7 +767,16 @@ def build():
     put(summary, "D4", pd.Timestamp(keep_from).date(), "input", DATE_FMT)
     put(summary, "E4", pd.Timestamp(keep_to).date(), "input", DATE_FMT)
     for j, h in enumerate(
-        ["event", "metric", "workbook (formula)", "engine", "tolerance", "difference", "status", "dataset"]
+        [
+            "event",
+            "metric",
+            "workbook (formula)",
+            "engine",
+            "tolerance",
+            "difference",
+            "status",
+            "dataset",
+        ]
     ):
         put(summary, f"{CL(j + 1)}5", h, bold=True)
     cellref = {
@@ -667,12 +800,22 @@ def build():
         for key, label in H.METRICS:
             put(summary, f"A{r}", code)
             put(summary, f"B{r}", label)
-            put(summary, f"C{r}", f"='{name}'!{cellref[key]}", fmt=None if key == "verdict" else "0.0000")
+            put(
+                summary,
+                f"C{r}",
+                f"='{name}'!{cellref[key]}",
+                fmt=None if key == "verdict" else "0.0000",
+            )
             put(summary, f"D{r}", H._engine_value(evrow, key), "engine")
             if key == "verdict":
                 put(summary, f"G{r}", f'=IF(C{r}=D{r},"PASS","FAIL")')
             else:
-                put(summary, f"E{r}", f"=MAX($B$3*MAX(ABS(C{r}),ABS(D{r})),$D$3)", fmt="0.0000")
+                put(
+                    summary,
+                    f"E{r}",
+                    f"=MAX($B$3*MAX(ABS(C{r}),ABS(D{r})),$D$3)",
+                    fmt="0.0000",
+                )
                 put(summary, f"F{r}", f"=C{r}-D{r}", fmt="0.0000")
                 put(summary, f"G{r}", f'=IF(ABS(F{r})<=E{r},"PASS","FAIL")')
             put(summary, f"H{r}", ds)
@@ -721,7 +864,10 @@ def build():
     for _n, name, p in sheets:
         c = p["ctx"]
         lines.append(
-            (f"{name}: {c['ev']['tactic']} {c['ev']['sku']} at {c['ev']['retailer']}. {p['why']}", False)
+            (
+                f"{name}: {c['ev']['tactic']} {c['ev']['sku']} at {c['ev']['retailer']}. {p['why']}",
+                False,
+            )
         )
     lines += [
         ("", False),
@@ -762,7 +908,9 @@ def build():
     raw_out = H.CALC_DIR / "hand_check_raw.xlsx"
     H.CALC_DIR.mkdir(parents=True, exist_ok=True)
     wb.save(raw_out)
-    H.recalculate(raw_out, H.WORKBOOK)  # commit the recalculated file so viewers see cached values
+    H.recalculate(
+        raw_out, H.WORKBOOK
+    )  # commit the recalculated file so viewers see cached values
     raw_out.unlink(missing_ok=True)
     return [p["ctx"]["code"] for _n, _name, p in sheets]
 

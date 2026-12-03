@@ -6,9 +6,11 @@ import { WeeklyChart } from "../components/charts/WeeklyChart";
 import { Num, RunContext, useMath } from "../components/MathPanel";
 import { AsyncBoundary, EmptyState, ErrorState, PageHead, Skeleton, SkeletonTiles } from "../components/States";
 import { formatValue, fmtDate } from "../lib/format";
+import { useIsScorecard } from "../lib/mode";
 import { Link, paths } from "../lib/router";
 import { useAsync } from "../lib/useAsync";
-import type { EventDetail, FactMath, Metric } from "../types";
+import { useResults } from "../lib/useResults";
+import type { EventDetail, FactMath, Metric, ResultsEvent } from "../types";
 
 function MethodBadge({ method }: { method: string }) {
   const fallback = method === "fallback_median";
@@ -64,6 +66,13 @@ function FormulaBlock({ fact }: { fact: FactMath }) {
 function LazyMath({ metric, defaultOpen = false }: { metric: Metric; defaultOpen?: boolean }) {
   const runId = useContext(RunContext)!;
   const [opened, setOpened] = useState(defaultOpen);
+  if (metric.value == null) {
+    return (
+      <div className="math-item">
+        <p className="muted" style={{ margin: "8px 0" }}>{metric.label}: n/a (needs margin data), so there is no math to show.</p>
+      </div>
+    );
+  }
   return (
     <details open={defaultOpen} onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && setOpened(true)} className="math-item">
       <summary>
@@ -84,10 +93,15 @@ function MathLoader({ runId, factId }: { runId: string; factId: string }) {
 /** The pair confidence has no fact id in the API yet; the units-lost number beside it opens the math for the pair. */
 const CONF_TITLE = "Pair confidence (0 to 1). No separate fact yet: open Units lost for the underlying math";
 
-function Detail({ e }: { e: EventDetail }) {
+function Detail({ e, re }: { e: EventDetail; re?: ResultsEvent }) {
   const { open } = useMath();
+  const sc = useIsScorecard();
   const m = e.metrics;
-  const tiles: Metric[] = [m.baseline_units, m.gross_incremental_units, m.lift_pct, m.post_promo_dip_units, m.cannibalized_units, m.net_units, m.trade_spend, m.incremental_margin];
+  // scorecard mode: no cannibalized / net-units tiles (net includes cannibalization)
+  const tiles: Metric[] = sc
+    ? [m.baseline_units, m.gross_incremental_units, m.lift_pct, m.post_promo_dip_units, m.trade_spend, m.incremental_margin]
+    : [m.baseline_units, m.gross_incremental_units, m.lift_pct, m.post_promo_dip_units, m.cannibalized_units, m.net_units, m.trade_spend, m.incremental_margin];
+  const roiReason = re?.roi_reason ?? undefined;
   return (
     <>
       <section className="card">
@@ -103,6 +117,9 @@ function Detail({ e }: { e: EventDetail }) {
           </div>
           <div className="row gap-s wrap">
             <VerdictChip verdict={e.verdict} />
+            {re?.limited_baseline && (
+              <span className="chip low-ev" title="Fewer clean weeks than the baseline needs, so the extra-units figure is less certain" data-testid="limited-baseline">Not enough baseline data</span>
+            )}
             <MethodBadge method={e.baseline_method} />
             <button type="button" className="chip chip-link" onClick={() => open(m.post_promo_dip_units.fact_id)} title="Residual standard deviation of the baseline fit; the dip noise band is 1.5 x this. Click for the math.">
               {e.residual_std == null ? "Residual std n/a" : `Residual std ${e.residual_std.toFixed(2)} (log scale)`}
@@ -112,14 +129,15 @@ function Detail({ e }: { e: EventDetail }) {
         <div className="event-top" data-testid="event-metrics">
           <div className="roi-tile">
             <div className="tile-label">{m.roi.label}</div>
-            <div className="tile-value"><Num metric={m.roi} /></div>
+            <div className="tile-value"><Num metric={m.roi} naReason={roiReason} /></div>
             <VerdictChip verdict={e.verdict} />
+            {m.roi.value == null && <p className="muted small" style={{ margin: "6px 0 0" }}>{roiReason ?? "needs margin data"}</p>}
           </div>
           <div className="tiles tiles-9">
             {tiles.map((t) => (
-              <div className="tile" key={t.fact_id}>
+              <div className="tile" key={t.label}>
                 <div className="tile-label">{t.label}</div>
-                <div className="tile-value sm"><Num metric={t} /></div>
+                <div className="tile-value sm"><Num metric={t} naReason={t.unit === "usd" ? roiReason ?? "needs margin data" : undefined} /></div>
               </div>
             ))}
           </div>
@@ -133,10 +151,14 @@ function Detail({ e }: { e: EventDetail }) {
 
       <section className="card" aria-labelledby="wf-h">
         <h2 id="wf-h">From baseline to net result (units)</h2>
-        <WaterfallChart metrics={m} />
-        <p className="muted small">
-          Net incremental units = gross - cannibalized - dip = <Num metric={m.net_units} />. The last bar adds that net to the baseline.
-        </p>
+        <WaterfallChart metrics={m} scorecard={sc} />
+        {sc ? (
+          <p className="muted small">The last bar is the baseline plus the extra units, minus any post-promo dip.</p>
+        ) : (
+          <p className="muted small">
+            Net incremental units = gross - cannibalized - dip = <Num metric={m.net_units} />. The last bar adds that net to the baseline.
+          </p>
+        )}
       </section>
 
       <section className="card" aria-labelledby="math-h">
@@ -146,17 +168,17 @@ function Detail({ e }: { e: EventDetail }) {
           <LazyMath metric={m.roi} defaultOpen />
           <LazyMath metric={m.incremental_margin} />
           <LazyMath metric={m.trade_spend} />
-          <LazyMath metric={m.net_units} />
+          {!sc && <LazyMath metric={m.net_units} />}
           <LazyMath metric={m.gross_incremental_units} />
           <LazyMath metric={m.lift_pct} />
           <LazyMath metric={m.post_promo_dip_units} />
-          <LazyMath metric={m.cannibalized_units} />
+          {!sc && <LazyMath metric={m.cannibalized_units} />}
           <LazyMath metric={m.baseline_units} />
         </div>
       </section>
 
-      <div className="grid-2">
-        <section className="card" aria-labelledby="can-h">
+      <div className={sc ? undefined : "grid-2"}>
+        {!sc && <section className="card" aria-labelledby="can-h">
           <h2 id="can-h">Cannibalized SKUs</h2>
           {e.cannibal_pairs.length === 0 ? (
             <EmptyState title="No cannibalization detected">No same-subcategory SKU at this retailer lost sales beyond its noise band during this event.</EmptyState>
@@ -190,7 +212,7 @@ function Detail({ e }: { e: EventDetail }) {
               </table>
             </div>
           )}
-        </section>
+        </section>}
         <section className="card" aria-labelledby="flag-h">
           <h2 id="flag-h">Data flags</h2>
           {e.flags.length === 0 ? (
@@ -209,17 +231,19 @@ function Detail({ e }: { e: EventDetail }) {
 }
 
 export function EventDetailScreen({ runId, eventId }: { runId: string; eventId: string }) {
+  const sc = useIsScorecard();
   const state = useAsync(() => api.getEvent(runId, eventId), [runId, eventId]);
+  const results = useResults(runId);
   return (
     <div className="stack">
       <p className="breadcrumb"><Link to={paths.scorecard(runId)}>&larr; Back to the scorecard</Link></p>
-      <PageHead title="Event detail" sub="Baseline, lift, cannibalization and ROI for one promotion event." />
+      <PageHead title="Event detail" sub={sc ? "Baseline, lift and ROI for one promotion event." : "Baseline, lift, cannibalization and ROI for one promotion event."} />
       <AsyncBoundary
         state={state}
         errorTitle="Could not load the event"
         skeleton={<><SkeletonTiles n={5} /><Skeleton rows={8} height={20} /></>}
       >
-        {(e) => <Detail e={e} />}
+        {(e) => <Detail e={e} re={results.data?.events.find((x) => x.event_code === e.event_code)} />}
       </AsyncBoundary>
     </div>
   );

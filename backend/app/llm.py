@@ -75,9 +75,7 @@ def anthropic_transport(
     return LLMResponse(text, msg.usage.input_tokens, msg.usage.output_tokens)
 
 
-def openai_transport(
-    model: str, temperature: float, max_tokens: int, system: str, user: str
-) -> LLMResponse:
+def openai_transport(model: str, temperature: float, max_tokens: int, system: str, user: str) -> LLMResponse:
     from openai import OpenAI  # imported lazily so template mode works without the SDK configured
 
     client = OpenAI(api_key=api_key("openai"))
@@ -117,14 +115,25 @@ class LLMClient:
         p = self.pricing
         return round((in_tok * p["input"] + out_tok * p["output"]) / 1_000_000, 6)
 
-    def complete_json(self, *, purpose: str, system: str, user: str, run_id: str | None = None) -> dict:
+    def complete_json(
+        self,
+        *,
+        purpose: str,
+        system: str,
+        user: str,
+        run_id: str | None = None,
+        temperature: float | None = None,
+        prompt_version: str | None = None,
+    ) -> dict:
+        """One JSON-object completion. The full prompt and response text are stored on the llm_call row."""
         transport = self._transport
         if transport is None:
             if not api_key(self.provider):
                 env_name = "OPENAI_API_KEY" if self.provider == "openai" else "ANTHROPIC_API_KEY"
                 raise LLMUnavailable(f"{env_name} is not set")
             transport = TRANSPORTS[self.provider]
-        model, temp, max_tokens = self.model, self.cfg["temperature"], self.cfg["max_tokens"]
+        model, max_tokens = self.model, self.cfg["max_tokens"]
+        temp = self.cfg["temperature"] if temperature is None else temperature
         t0 = time.perf_counter()
         status, error, resp, parsed = "ok", None, None, None
         try:
@@ -156,6 +165,9 @@ class LLMClient:
                     latency_ms=latency,
                     status=status,
                     error=error,
+                    prompt_text=(f"[prompt {prompt_version}]\n" if prompt_version else "")
+                    + f"--- SYSTEM ---\n{system}\n--- USER ---\n{user}",
+                    response_text=resp.text if resp else None,
                 )
             )
             self.session.commit()

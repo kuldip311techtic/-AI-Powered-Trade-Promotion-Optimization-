@@ -30,6 +30,7 @@ Conventions
 | 10 | GET | `/api/runs/{run_id}/tactics` | `TacticResponseOut` |
 | 11 | GET | `/api/runs/{run_id}/recommendations` | `RecommendationsOut` |
 | 12 | GET | `/api/runs/{run_id}/facts/{fact_id}` | `FactMath` |
+| 13 | GET | `/api/runs/{run_id}/results.json` | `ScorecardResults` |
 
 ## 1. GET /api/health
 
@@ -42,7 +43,8 @@ Service health. Response model: `HealthOut`.
   "database": "ok",
   "tenant_id": "00000000-0000-0000-0000-000000000001",
   "engine_version": "1.0",
-  "llm_mode": "template"
+  "llm_mode": "template",
+  "mode": "scorecard"
 }
 ```
 
@@ -352,7 +354,8 @@ Request body: `{"dataset_id": "<uuid>"}`
   "duration_s": 48.2,
   "message": null,
   "n_events": 150,
-  "llm_cost_usd": 0.0412
+  "llm_cost_usd": 0.0412,
+  "mode": "scorecard"
 }
 ```
 
@@ -375,7 +378,8 @@ Past runs list. Response model: `RunList`.
       "duration_s": 48.2,
       "message": null,
       "n_events": 150,
-      "llm_cost_usd": 0.0412
+      "llm_cost_usd": 0.0412,
+      "mode": "scorecard"
     }
   ]
 }
@@ -399,7 +403,8 @@ Overview: headline numbers, executive summary, top recommendations. Response mod
     "duration_s": 48.2,
     "message": null,
     "n_events": 150,
-    "llm_cost_usd": 0.0412
+    "llm_cost_usd": 0.0412,
+    "mode": "scorecard"
   },
   "headline": {
     "trade_spend": {
@@ -797,5 +802,124 @@ Show the math for any fact_id. Response model: `FactMath`.
     "Trade spend = $0.72 x 2,160 + $0.00 = $1,555.20",
     "ROI = ($1,277.50 - $1,555.20) / $1,555.20 = -17.9%"
   ]
+}
+```
+
+## 13. GET /api/runs/{run_id}/results.json
+
+Scorecard mode: the run's results JSON (events, cuts, data-quality warnings, caveats, AI readout). Response model: `ScorecardResults`.
+
+```json
+{
+  "schema": "scorecard_results_v1",
+  "mode": "scorecard",
+  "run_id": "b3a9e8d2-71c4-4f0a-8e66-0c5d9a2f4b31",
+  "engine_version": "1.0",
+  "settings": {
+    "verdicts": {
+      "worked_above": 0.2,
+      "lost_below": -0.2,
+      "labels": {
+        "worked": "Worked",
+        "broke_even": "Broke even",
+        "lost": "Lost money",
+        "unrated": "n/a"
+      }
+    },
+    "roi_formula": "standard",
+    "spend_includes_discount_funding": false,
+    "margin_pct": null,
+    "margin_sources": {
+      "none": 12
+    },
+    "depth_bands": [
+      "<15%",
+      "15-25%",
+      ">25%"
+    ],
+    "low_evidence_below_events": 2
+  },
+  "units": {
+    "lift_pct": "percent (25.3 = 25.3%)",
+    "roi": "ratio (0.2 = 20%); null when margin or spend is missing"
+  },
+  "summary": {
+    "n_events": 12,
+    "total_incremental_units": 5400.0,
+    "avg_lift_pct": 31.5,
+    "roi": null,
+    "roi_available": false,
+    "ranking_basis": "incremental_units_and_lift"
+  },
+  "events": [
+    {
+      "event_code": "E-1",
+      "sku": "SKU-A",
+      "retailer": "Retailer 1",
+      "tactic": "TPR",
+      "depth_pct": 20.0,
+      "depth_band": "15-25%",
+      "baseline_units": 1000.0,
+      "incremental_units": 450.0,
+      "lift_pct": 45.0,
+      "trade_spend": 900.0,
+      "roi": null,
+      "roi_reason": "needs margin data",
+      "verdict": "n/a",
+      "limited_baseline": false
+    }
+  ],
+  "cuts": {
+    "by_tactic": [
+      {
+        "tactic": "TPR",
+        "rank": 1,
+        "n_events": 8,
+        "avg_lift_pct": 33.0,
+        "avg_roi": null,
+        "low_evidence": false
+      }
+    ],
+    "by_depth_band": [],
+    "by_sku": []
+  },
+  "baseline": {
+    "method_counts": {
+      "regression": 3,
+      "fallback_median": 2
+    },
+    "min_clean_weeks": 26
+  },
+  "data_quality": {
+    "warnings": [
+      {
+        "code": "V12",
+        "severity": "warning",
+        "message": "no unit cost",
+        "issues": 1
+      }
+    ]
+  },
+  "caveats": [
+    {
+      "id": "needs_margin_data",
+      "text": "ROI is not shown ...",
+      "fact_ids": [
+        "qa:events_no_margin"
+      ]
+    }
+  ],
+  "readout": {
+    "source": "llm",
+    "headline": {
+      "text": "12 promotions sold 5,400 extra units ...",
+      "fact_ids": [
+        "sum:n_events"
+      ]
+    },
+    "takeaways": [],
+    "try_next": [],
+    "caveats": []
+  }
 }
 ```

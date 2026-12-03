@@ -11,6 +11,7 @@ known-first-party = ["app", "eval", "scripts"]
 [tool.pytest.ini_options]
 # "." for `app`, ".." (repo root) for `eval` and `scripts`.
 pythonpath = [".", ".."]
+markers = ["scorecard: runs in the shipped scorecard mode (the other tests pin classic mode via TPO_MODE)"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI dependency / upload parameters in argument defaults are the framework idiom.

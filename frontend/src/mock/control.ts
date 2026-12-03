@@ -6,6 +6,8 @@
 //   mock    = ok | empty | error | math_error | upload_error      (default ok)
 //   latency = milliseconds, or "forever" to stay in the loading state (default 250)
 //   recon   = bad            break the upload reconciliation (input != loaded + excluded)
+//   appmode = scorecard | classic   which app mode GET /api/health reports (default scorecard; read once, so reload)
+//   margin  = 1              scorecard mode only: the data has margin, so ROI and the Worked / Broke even / Lost money labels appear
 // Query-string values win on page load (they are not persisted); toolbar changes are kept in localStorage.
 import { useSyncExternalStore } from "react";
 
@@ -15,10 +17,14 @@ export interface MockSettings {
   /** ms; Infinity = never resolve (shows the loading state indefinitely) */
   latencyMs: number;
   badReconciliation: boolean;
+  /** what GET /api/health reports; scorecard mode hides Past runs, cannibalization and R1-R6 */
+  appMode: "scorecard" | "classic";
+  /** scorecard flavour only: false = no margin data (ROI null, verdict n/a) */
+  hasMargin: boolean;
 }
 
 const KEY = "tpo.mock.settings";
-const DEFAULTS: MockSettings = { mode: "ok", latencyMs: 250, badReconciliation: false };
+const DEFAULTS: MockSettings = { mode: "ok", latencyMs: 250, badReconciliation: false, appMode: "scorecard", hasMargin: false };
 const MODES: MockMode[] = ["ok", "empty", "error", "math_error", "upload_error"];
 
 function load(): MockSettings {
@@ -30,6 +36,8 @@ function load(): MockSettings {
         mode: MODES.includes(saved.mode) ? saved.mode : s.mode,
         latencyMs: saved.latencyMs === null ? Infinity : typeof saved.latencyMs === "number" ? saved.latencyMs : s.latencyMs,
         badReconciliation: !!saved.badReconciliation,
+        appMode: saved.appMode === "classic" ? "classic" : "scorecard",
+        hasMargin: !!saved.hasMargin,
       };
     }
   } catch {
@@ -44,6 +52,10 @@ function load(): MockSettings {
     else if (lat !== null && lat !== "" && !Number.isNaN(Number(lat))) s.latencyMs = Math.max(0, Number(lat));
     const recon = q.get("recon");
     if (recon) s.badReconciliation = recon === "bad";
+    const appmode = q.get("appmode");
+    if (appmode === "classic" || appmode === "scorecard") s.appMode = appmode;
+    const margin = q.get("margin");
+    if (margin) s.hasMargin = margin === "1" || margin === "true";
   } catch {
     /* ignore */
   }

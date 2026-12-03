@@ -29,7 +29,9 @@ def per_event_table(truth: pd.DataFrame, est: pd.DataFrame) -> pd.DataFrame:
     est = (
         est.set_index("event_code")
         if len(est)
-        else pd.DataFrame(columns=["gross_incremental_units", "roi", "verdict"]).rename_axis("event_code")
+        else pd.DataFrame(
+            columns=["gross_incremental_units", "roi", "verdict"]
+        ).rename_axis("event_code")
     )
     rows = []
     for t in truth.itertuples():
@@ -39,7 +41,8 @@ def per_event_table(truth: pd.DataFrame, est: pd.DataFrame) -> pd.DataFrame:
         err = (
             None
             if est_gross is None or t.gross_incremental_units == 0
-            else abs(est_gross - t.gross_incremental_units) / abs(t.gross_incremental_units)
+            else abs(est_gross - t.gross_incremental_units)
+            / abs(t.gross_incremental_units)
         )
         rows.append(
             {
@@ -68,7 +71,12 @@ def worst_events(table: pd.DataFrame, n: int = 10) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- S1 (M1 ingestion)
-def score_s1(issues_truth: pd.DataFrame, found: list[dict], accounting: dict, target: float = 0.95) -> dict:
+def score_s1(
+    issues_truth: pd.DataFrame,
+    found: list[dict],
+    accounting: dict,
+    target: float = 0.95,
+) -> dict:
     expected = set(zip(issues_truth["code"], issues_truth["locator"], strict=False))
     got = {(i["code"], i["locator"]) for i in found}
     hit = expected & got
@@ -76,9 +84,13 @@ def score_s1(issues_truth: pd.DataFrame, found: list[dict], accounting: dict, ta
     silent = 0
     for kind, a in accounting.items():
         err_rows = sum(
-            i["rows_affected"] for i in found if i["file"] == kind and i["handling"] == "exclude_row"
+            i["rows_affected"]
+            for i in found
+            if i["file"] == kind and i["handling"] == "exclude_row"
         )
-        silent += abs(a["input"] - a["loaded"] - a["excluded"]) + abs(a["excluded"] - err_rows)
+        silent += abs(a["input"] - a["loaded"] - a["excluded"]) + abs(
+            a["excluded"] - err_rows
+        )
     recall = len(hit) / len(expected) if expected else 1.0
     by_code = {}
     for c in sorted({c for c, _ in expected}, key=lambda x: int(x[1:])):
@@ -102,12 +114,17 @@ def _status(ok: bool) -> str:
 
 
 def score_s2(
-    table: pd.DataFrame, total_tol: float = 0.10, event_tol: float = 0.20, event_share: float = 0.80
+    table: pd.DataFrame,
+    total_tol: float = 0.10,
+    event_tol: float = 0.20,
+    event_share: float = 0.80,
 ) -> dict:
     t = table[table["est_gross"].notna()]
     if t.empty:
         return {"value": None, "status": "not yet scored"}
-    tot_err = abs(t["est_gross"].sum() - t["truth_gross"].sum()) / abs(t["truth_gross"].sum())
+    tot_err = abs(t["est_gross"].sum() - t["truth_gross"].sum()) / abs(
+        t["truth_gross"].sum()
+    )
     within = float((t["gross_error_pct"] <= event_tol * 100).mean())
     return {
         "value": round(1 - tot_err, 4),
@@ -128,7 +145,9 @@ def score_s3(table: pd.DataFrame, target: float = 0.90) -> dict:
         "value": round(v, 4),
         "n_events": len(t),
         "events_with_abs_truth_roi_lt_0.10": near_zero,
-        "verdict_agreement": round(float((t["truth_verdict"] == t["est_verdict"]).mean()), 4),
+        "verdict_agreement": round(
+            float((t["truth_verdict"] == t["est_verdict"]).mean()), 4
+        ),
         "status": _status(v >= target),
     }
 
@@ -143,7 +162,10 @@ def _spearman(a, b) -> float | None:
 
 
 def score_s4(
-    truth: pd.DataFrame, est_events: pd.DataFrame, target: float = 0.80, min_events: int = 2
+    truth: pd.DataFrame,
+    est_events: pd.DataFrame,
+    target: float = 0.80,
+    min_events: int = 2,
 ) -> dict:
     """Rank agreement of cell ROI.
 
@@ -168,13 +190,18 @@ def score_s4(
                 {
                     "cell": k,
                     "n": len(g),
-                    "est": (g["incremental_margin"].sum() - g["trade_spend"].sum()) / g["trade_spend"].sum(),
-                    "truth": (g["t_margin"].sum() - g["t_spend"].sum()) / g["t_spend"].sum(),
+                    "est": (g["incremental_margin"].sum() - g["trade_spend"].sum())
+                    / g["trade_spend"].sum(),
+                    "truth": (g["t_margin"].sum() - g["t_spend"].sum())
+                    / g["t_spend"].sum(),
                 }
             )
         return pd.DataFrame(rows)
 
-    main, fine = cells(["tactic", "depth_band"]), cells(["subcategory", "tactic", "depth_band"])
+    main, fine = (
+        cells(["tactic", "depth_band"]),
+        cells(["subcategory", "tactic", "depth_band"]),
+    )
     v = _spearman(main["est"], main["truth"]) if len(main) else None
     return {
         "value": None if v is None else round(v, 4),
@@ -204,7 +231,9 @@ def score_s5(
 ) -> dict:
     if found is None:
         return {"value": None, "status": "not yet scored"}
-    any_truth = set(zip(truth_pairs["event_code"], truth_pairs["victim_sku"], strict=False))
+    any_truth = set(
+        zip(truth_pairs["event_code"], truth_pairs["victim_sku"], strict=False)
+    )
     required = truth_pairs[truth_pairs["share_of_event_gross"] >= min_share]
     req = set(zip(required["event_code"], required["victim_sku"], strict=False))
     hit = found[found["confidence"] >= min_conf]
@@ -226,7 +255,13 @@ def score_s5(
 
 # ---------------------------------------------------------------- S6 (M4 narrative)
 def score_s6(
-    recs: list[dict], summary: dict | None, facts: dict, names, bands: list[str], mode: str, cost_usd: float
+    recs: list[dict],
+    summary: dict | None,
+    facts: dict,
+    names,
+    bands: list[str],
+    mode: str,
+    cost_usd: float,
 ) -> dict:
     """Re-run the grounding checker on what is STORED (not on what the generator claimed).
 
@@ -267,7 +302,9 @@ def score_s6(
         "mode": mode,
         "llm_cost_usd": round(cost_usd, 6),
         "failures": detail[:5],
-        "status": "FAIL" if v is None else ("PASS" if v == 1.0 and unsupported == 0 else "FAIL"),
+        "status": "FAIL"
+        if v is None
+        else ("PASS" if v == 1.0 and unsupported == 0 else "FAIL"),
         "note": "template mode: no LLM API key, so S6 verifies the template text only "
         "(LLM grounding not exercised)"
         if mode == "template"

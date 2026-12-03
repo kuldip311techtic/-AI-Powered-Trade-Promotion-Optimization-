@@ -19,14 +19,18 @@ def main() -> int:
 
     url = make_url(settings.database_url)
     if url.get_backend_name() != "postgresql":
-        print("DATABASE_URL is not a Postgres URL (running on SQLite). Set it in .env first.")
+        print(
+            "DATABASE_URL is not a Postgres URL (running on SQLite). Set it in .env first."
+        )
         return 1
 
     name = url.database
     admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     try:
         with admin.connect() as conn:
-            exists = conn.execute(text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": name}).scalar()
+            exists = conn.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": name}
+            ).scalar()
             if exists:
                 print(f'Database "{name}" already exists.')
                 return 0
@@ -43,9 +47,13 @@ def main() -> int:
                 f"or create it for you:\n  sudo -u postgres createdb -O {url.username} {name}"
             )
         elif "password authentication failed" in msg:
-            print("Password authentication failed. Check the user/password in DATABASE_URL in .env.")
+            print(
+                "Password authentication failed. Check the user/password in DATABASE_URL in .env."
+            )
         elif "Connection refused" in msg or "could not connect" in msg:
-            print("Cannot reach Postgres. Is it running on the host and port in DATABASE_URL?")
+            print(
+                "Cannot reach Postgres. Is it running on the host and port in DATABASE_URL?"
+            )
         else:
             print(f"Could not create the database: {msg.splitlines()[0]}")
         return 1

@@ -26,6 +26,41 @@ import pandas as pd
 from app.engine.holidays import is_holiday_week
 from app.engine.ingest import promo_weeks
 
+EVENT_COLUMNS = [  # columns of EngineResult.events (kept so an analysis with zero events still has them)
+    "event_code",
+    "sku",
+    "retailer",
+    "subcategory",
+    "tactic",
+    "start",
+    "end",
+    "n_weeks",
+    "depth",
+    "depth_band",
+    "regular_price",
+    "discount_per_unit",
+    "fixed_fee",
+    "baseline_units",
+    "actual_units",
+    "gross_incremental_units",
+    "lift_pct",
+    "post_promo_dip_units",
+    "cannibalized_units",
+    "net_units",
+    "trade_spend",
+    "incremental_margin",
+    "roi",
+    "verdict",
+    "m_own",
+    "baseline_method",
+    "residual_std",
+    "flags",
+    "margin_source",
+    "roi_reason",
+    "n_clean_weeks",
+    "limited_baseline",
+]
+
 
 @dataclass
 class EngineResult:
@@ -146,8 +181,74 @@ def _margin(prod: pd.Series | None) -> float:
     return float(lp - uc)
 
 
-def run_engine(products: pd.DataFrame, sales: pd.DataFrame, promos: pd.DataFrame, cfg: dict) -> EngineResult:
+def _resolve_margin(prod: pd.Series | None, regp: float, cfg: dict) -> tuple[float, str]:
+    """Unit margin and where it came from.
+
+    classic:   list_price - unit_cogs (invalid -> nan).
+    scorecard: unit_margin column -> list_price - unit_cogs -> scorecard.margin_pct x regular price -> nan.
+    """
+    if prod is None:
+        return float("nan"), "none"
+    if cfg.get("mode") != "scorecard":
+        m = _margin(prod)
+        return m, "list_price_minus_cogs" if m == m else "none"
+    um = prod.get("unit_margin")
+    if um is not None and um == um and um > 0:
+        return float(um), "unit_margin"
+    m = _margin(prod)
+    if m == m:
+        return m, "list_price_minus_cogs"
+    pct = cfg["scorecard"].get("margin_pct")
+    if pct and regp == regp and regp > 0:
+        return float(pct) * regp, "margin_pct"
+    return float("nan"), "none"
+
+
+def _scorecard_verdict(roi: float, V: dict) -> str:
+    L = V["labels"]
+    if roi != roi:
+        return L["unrated"]
+    if roi > V["worked_above"]:
+        return L["worked"]
+    if roi < V["lost_below"]:
+        return L["lost"]
+    return L["broke_even"]
+
+
+def _scorecard_roi(gross, base_u, margin, spend, disc_pu, SC) -> tuple[float, float, str | None]:
+    """(incremental margin, ROI, reason ROI is null). Standard: (incr x m - spend) / spend.
+
+    Plan formula: (incr x m - baseline units x discount per unit - spend) / spend; the middle term is dropped
+    when scorecard.spend_includes_discount_funding is true.
+    """
+    R = SC["roi_reasons"]
+    inc = gross * margin if margin == margin else float("nan")
+    plan = SC["roi_formula"] == "plan" and not SC["spend_includes_discount_funding"]
+    if plan and inc == inc:
+        inc = inc - base_u * disc_pu if disc_pu == disc_pu else float("nan")
+    reason = None
+    if margin != margin:
+        reason = R["margin"]
+    elif not (spend == spend and spend > 0):
+        reason = R["spend"]
+    elif inc != inc:
+        reason = R["discount"]
+    roi = (inc - spend) / spend if reason is None else float("nan")
+    return inc, roi, reason
+
+
+def run_engine(
+    products: pd.DataFrame,
+    sales: pd.DataFrame,
+    promos: pd.DataFrame,
+    cfg: dict,
+    *,
+    per_store: bool = False,
+) -> EngineResult:
+    """per_store: fit the baseline on units per store selling (needs a `stores` column), then scale back."""
     B, M = cfg["baseline"], cfg["metrics"]
+    sc_mode = cfg.get("mode") == "scorecard"
+    use_per_store = per_store and "stores" in sales.columns
     post_fit, post_dip = B["post_promo_exclude_weeks"], M["post_promo_weeks"]
     prod = products.set_index("sku")
     subcat_of = prod["subcategory"].to_dict()
@@ -183,6 +284,14 @@ def run_engine(products: pd.DataFrame, sales: pd.DataFrame, promos: pd.DataFrame
             if (r.sku, r.retailer) == key:
                 post_fit_set |= {pw[-1] + timedelta(days=7 * k) for k in range(1, post_fit + 1)}
         s["clean"] = ~s["is_promo"] & ~s["we"].isin(post_fit_set) & ~s["is_v6"] & (s["units"] >= 0)
+        if use_per_store:
+            st = s["stores"].where(s["stores"] > 0).ffill().bfill()
+            if st.notna().any():  # units per store x the series' median store count keeps the units scale
+                med_st = float(st.median())
+                s["stores_f"] = st.fillna(med_st)
+                s["ps_scale"] = med_st
+                s["units_raw"] = s["units"]
+                s["units"] = s["units_raw"] / s["stores_f"] * med_st
         series[key] = s
     si = _seasonal_index(series, subcat_of, cfg)
     base_rows = []
@@ -197,6 +306,9 @@ def run_engine(products: pd.DataFrame, sales: pd.DataFrame, promos: pd.DataFrame
         else:
             baseline, std = _fit_fallback(s, clean, si.get(subcat_of.get(key[0]), {}), cfg)
             method = "fallback_median"
+        if "units_raw" in s:  # back from units-per-store scale to units, at each week's own store count
+            baseline = baseline / s["ps_scale"].iloc[0] * s["stores_f"].to_numpy()
+            s["units"] = s["units_raw"]
         s["baseline"] = baseline
         s["sigma_units"] = np.maximum(std * baseline, 0.0)
         s["method"], s["resid_std"], s["n_clean"] = method, std, int(clean.sum())
@@ -253,6 +365,11 @@ def run_engine(products: pd.DataFrame, sales: pd.DataFrame, promos: pd.DataFrame
             short = float(row["baseline"].iloc[0] - row["units"].iloc[0])
             if short > max(M["dip_sigma"] * float(row["sigma_units"].iloc[0]), floor):
                 dip += short
+        # scorecard mode (Developer Plan): incremental units = actual - baseline - post-promo dip
+        dip_applied = sc_mode and bool(cfg["scorecard"].get("subtract_post_promo_dip"))
+        if dip_applied:
+            gross -= dip
+            lift = gross / base_u if base_u > 0 else float("nan")
         # cannibalization
         cann_total, pairs = 0.0, []
         for v in by_sub_ret.get((subcat_of.get(r.sku), r.retailer), []):
@@ -282,25 +399,51 @@ def run_engine(products: pd.DataFrame, sales: pd.DataFrame, promos: pd.DataFrame
             regp = float(s.loc[~s["is_promo"] & (s["avg_price"] > 0), "avg_price"].median())
         else:
             regp = float(prod.loc[r.sku, "list_price"]) if r.sku in prod.index else float("nan")
-        depth = r.discount_per_unit / regp if regp and regp == regp else float("nan")
+        # Optional per-event columns (scorecard mode): an explicit depth (a share of the regular price) and an
+        # explicit total trade spend. Absent -> the synthetic-data formulas below. Present but NaN -> missing.
+        has_depth, has_spend = hasattr(r, "depth"), hasattr(r, "trade_spend")
+        if has_depth:
+            depth = float(r.depth)
+        else:
+            depth = r.discount_per_unit / regp if regp and regp == regp else float("nan")
         band = (
-            band_labels[0] if depth <= b1 + 1e-9 else band_labels[1] if depth <= b2 + 1e-9 else band_labels[2]
-        )
-        spend = r.discount_per_unit * act_u + r.fixed_fee
-        m_own = _margin(prod.loc[r.sku] if r.sku in prod.index else None)
-        m_vic = {v: _margin(prod.loc[v] if v in prod.index else None) for v, _, _ in pairs}
-        valid = m_own == m_own and all(m_vic[v] == m_vic[v] for v, u, _ in pairs if u > 0)
-        inc = gross * m_own - sum(u * m_vic[v] for v, u, _ in pairs) - dip * m_own if valid else float("nan")
-        roi = (inc - spend) / spend if valid and spend > 0 else float("nan")
-        verdict = (
             "n/a"
-            if roi != roi
-            else "Strong"
-            if roi >= M["roi"]["strong"]
-            else "Profitable"
-            if roi >= M["roi"]["loser"]
-            else "Loser"
+            if has_depth and depth != depth
+            else band_labels[0]
+            if depth <= b1 + 1e-9
+            else band_labels[1]
+            if depth <= b2 + 1e-9
+            else band_labels[2]
         )
+        spend = float(r.trade_spend) if has_spend else r.discount_per_unit * act_u + r.fixed_fee
+        m_own, m_src = _resolve_margin(prod.loc[r.sku] if r.sku in prod.index else None, regp, cfg)
+        roi_reason = None
+        m_vic = {v: _margin(prod.loc[v] if v in prod.index else None) for v, _, _ in pairs}
+        if sc_mode:
+            # scorecard: incremental units = gross incremental; no dip or cannibalization term (hidden)
+            disc_pu = float(r.discount_per_unit)
+            if (disc_pu != disc_pu or disc_pu <= 0) and depth == depth and regp == regp:
+                disc_pu = depth * regp
+            inc, roi, roi_reason = _scorecard_roi(gross, base_u, m_own, spend, disc_pu, cfg["scorecard"])
+            verdict = _scorecard_verdict(roi, cfg["scorecard"]["verdicts"])
+        else:
+            valid = m_own == m_own and all(m_vic[v] == m_vic[v] for v, u, _ in pairs if u > 0)
+            inc = (
+                gross * m_own - sum(u * m_vic[v] for v, u, _ in pairs) - dip * m_own
+                if valid
+                else float("nan")
+            )
+            roi = (inc - spend) / spend if valid and spend > 0 else float("nan")
+            verdict = (
+                "n/a"
+                if roi != roi
+                else "Strong"
+                if roi >= M["roi"]["strong"]
+                else "Profitable"
+                if roi >= M["roi"]["loser"]
+                else "Loser"
+            )
+        n_clean = int(s["n_clean"].iloc[0])
         ev_rows.append(
             {
                 "event_code": r.event_code,
@@ -322,7 +465,7 @@ def run_engine(products: pd.DataFrame, sales: pd.DataFrame, promos: pd.DataFrame
                 "lift_pct": lift,
                 "post_promo_dip_units": dip,
                 "cannibalized_units": cann_total,
-                "net_units": gross - cann_total - dip,
+                "net_units": gross - cann_total - (0.0 if dip_applied else dip),
                 "trade_spend": spend,
                 "incremental_margin": inc,
                 "roi": roi,
@@ -331,6 +474,10 @@ def run_engine(products: pd.DataFrame, sales: pd.DataFrame, promos: pd.DataFrame
                 "baseline_method": s["method"].iloc[0],
                 "residual_std": float(s["resid_std"].iloc[0]),
                 "flags": list(r.flags),
+                "margin_source": m_src,
+                "roi_reason": roi_reason,
+                "n_clean_weeks": n_clean,
+                "limited_baseline": n_clean < B["min_clean_weeks"],
             }
         )
         for v, u, c in pairs:
@@ -344,7 +491,7 @@ def run_engine(products: pd.DataFrame, sales: pd.DataFrame, promos: pd.DataFrame
                     "victim_margin": m_vic[v],
                 }
             )
-    events = pd.DataFrame(ev_rows)
+    events = pd.DataFrame(ev_rows) if ev_rows else pd.DataFrame(columns=EVENT_COLUMNS)
     cannibal = pd.DataFrame(
         can_rows,
         columns=["event_code", "victim_sku", "retailer", "cannibalized_units", "confidence", "victim_margin"],
@@ -368,6 +515,8 @@ def _tactic_response(events: pd.DataFrame, M: dict) -> pd.DataFrame:
         "margin",
     ]
     rows = []
+    if events.empty or not {"subcategory", "tactic", "depth_band"} <= set(events.columns):
+        return pd.DataFrame(rows, columns=cols)  # no events analysed: no tactic response, not an error
     for (sub, tac, band), g in events.groupby(["subcategory", "tactic", "depth_band"]):
         ok = g[g["roi"].notna()]
         spend, inc = float(ok["trade_spend"].sum()), float(ok["incremental_margin"].sum())

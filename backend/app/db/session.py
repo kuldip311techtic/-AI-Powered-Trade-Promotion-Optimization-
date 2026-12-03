@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -64,10 +64,56 @@ def session_scope():
         s.close()
 
 
+def add_missing_columns(engine: Engine) -> list[str]:
+    """create_all never alters an existing table. Add model columns the database lacks (nullable ones only).
+
+    Idempotent; returns what it added, as 'table.column'.
+    """
+    insp = inspect(engine)
+    added = []
+    for table in Base.metadata.sorted_tables:
+        if not insp.has_table(table.name):
+            continue
+        have = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in have or not col.nullable:
+                continue
+            ddl = col.type.compile(dialect=engine.dialect)
+            with engine.begin() as conn:
+                conn.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {ddl}'))
+            added.append(f"{table.name}.{col.name}")
+    return added
+
+
+def widen_string_columns(engine: Engine) -> list[str]:
+    """create_all never alters an existing column either. On PostgreSQL, widen VARCHAR columns the models now
+    allow to be longer (never narrows). Idempotent; returns what it changed, as 'table.column'."""
+    if engine.dialect.name != "postgresql":
+        return []  # SQLite does not enforce VARCHAR lengths
+    insp = inspect(engine)
+    changed = []
+    for table in Base.metadata.sorted_tables:
+        if not insp.has_table(table.name):
+            continue
+        have = {c["name"]: c["type"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            want = getattr(col.type, "length", None)
+            cur = getattr(have.get(col.name), "length", None)
+            if want and cur and want > cur:
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(f'ALTER TABLE "{table.name}" ALTER COLUMN "{col.name}" TYPE VARCHAR({want})')
+                    )
+                changed.append(f"{table.name}.{col.name}")
+    return changed
+
+
 def init_db() -> None:
     from app.db import models  # noqa: F401  (register tables)
     from app.db.seed import seed_demo
 
     Base.metadata.create_all(get_engine())
+    add_missing_columns(get_engine())
+    widen_string_columns(get_engine())
     with session_scope() as s:
         seed_demo(s)

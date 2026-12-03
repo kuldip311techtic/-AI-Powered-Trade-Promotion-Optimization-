@@ -56,7 +56,9 @@ function weekStart(idx: number): string {
   return new Date(SUNDAY0 + idx * 7 * 86400000).toISOString().slice(0, 10);
 }
 
-export const metric = (label: string, value: number, unit: Unit, fact_id: string): Metric => ({ label, value, unit, fact_id });
+/** A Metric whose value is known (the mock's classic numbers); the API type allows null. */
+export type NM = Metric & { value: number };
+export const metric = (label: string, value: number, unit: Unit, fact_id: string): NM => ({ label, value, unit, fact_id });
 
 // ---------- catalogue ----------
 interface SkuDef { sku: string; name: string; sub: string; list: number; cogs: number; base: number }
@@ -212,17 +214,17 @@ const evByCode = new Map(EVENTS.map((e) => [e.code, e]));
 
 // ---------- facts registry ----------
 export const FACTS = new Map<string, FactMath>();
-function reg(fact_id: string, label: string, value: number, unit: Unit, formula: string, inputs: FactInput[], steps: string[]): Metric {
+function reg(fact_id: string, label: string, value: number, unit: Unit, formula: string, inputs: FactInput[], steps: string[]): NM {
   FACTS.set(fact_id, { fact_id, label, value, unit, formula, inputs, steps });
   return { label, value, unit, fact_id };
 }
 const raw = (name: string, value: number, unit: Unit): FactInput => ({ name, value, unit, fact_id: null });
-const fin = (name: string, m: Metric): FactInput => ({ name, value: m.value, unit: m.unit, fact_id: m.fact_id });
+const fin = (name: string, m: Metric): FactInput => ({ name, value: m.value ?? 0, unit: m.unit, fact_id: m.fact_id });
 const ids = (e: Evt, k: string) => `evt:${e.code}:${k}`;
 
 interface EvtMetrics {
-  depth: Metric; baseline: Metric; gross: Metric; lift: Metric; dip: Metric; cann: Metric; net: Metric;
-  spend: Metric; im: Metric; roi: Metric; victims: Metric[];
+  depth: NM; baseline: NM; gross: NM; lift: NM; dip: NM; cann: NM; net: NM;
+  spend: NM; im: NM; roi: NM; victims: NM[];
 }
 const EM = new Map<string, EvtMetrics>();
 
@@ -307,7 +309,7 @@ const P_LOSER = reg("portfolio:loser_share", "Share of events that lost money", 
   [raw("Events with ROI < 0", losers, "count"), fin("Events analysed", P_N)],
   [`Loser share = ${losers} / ${EVENTS.length} = ${fmtPct(loserShare)}`]);
 
-const verdictCounts: Record<Verdict, number> = { Strong: 0, Profitable: 0, Loser: 0 };
+const verdictCounts: Record<string, number> = { Strong: 0, Profitable: 0, Loser: 0 };
 EVENTS.forEach((e) => (verdictCounts[e.verdict] += 1));
 // facts behind the verdict counts (same ids as the backend: portfolio:n_strong / n_profitable / n_loser)
 (["Strong", "Profitable", "Loser"] as Verdict[]).forEach((v) =>
@@ -349,7 +351,7 @@ const ruleKey = (rule: string, g: Evt[], extra = "") => `rule:${rule}:${g[0].sku
 function lowCaveat(n: number, what: string): string[] {
   return n >= 2 ? [] : [`Only ${n} ${what} event: low evidence, treat as a prompt to investigate rather than a firm finding.`];
 }
-function annualSpend(rule: string, g: Evt[], key = ruleKey(rule, g, ":annual_spend")): Metric {
+function annualSpend(rule: string, g: Evt[], key = ruleKey(rule, g, ":annual_spend")): NM {
   const total = r2(sum(g.map((e) => e.spend)));
   const annual = r2(total / YEARS_OF_DATA);
   return reg(key, "Annual trade spend at stake", annual, "usd", "Annual trade spend at stake = sum of trade spend of these events / years of data",
@@ -429,7 +431,7 @@ function addR4() {
       if (deep.subcategory !== shallow.subcategory || deep.tactic !== shallow.tactic) continue;
       if (DEPTH_BANDS.indexOf(deep.depth_band) <= DEPTH_BANDS.indexOf(shallow.depth_band)) continue;
       if (deep.n_events < 2 || shallow.n_events < 2) continue;
-      const gap = shallow.avg_roi.value - deep.avg_roi.value;
+      const gap = shallow.avg_roi.value! - deep.avg_roi.value!;
       if (gap > 0 && (!best || gap > best.gap)) best = { shallow, deep, gap };
     }
   }
@@ -442,7 +444,7 @@ function addR4() {
     rule_id: "R4",
     title: `Reduce ${deep.tactic} depth in ${deep.subcategory}`,
     action: `Cap ${deep.tactic} depth on ${deep.subcategory} at the ${shallow.depth_band} band`,
-    why: `${deep.tactic} at ${deep.depth_band} averaged ${pctR(deep.avg_roi.value)} ROI over ${deep.n_events} events versus ${pctR(shallow.avg_roi.value)} at ${shallow.depth_band} over ${shallow.n_events} events.`,
+    why: `${deep.tactic} at ${deep.depth_band} averaged ${pctR(deep.avg_roi.value!)} ROI over ${deep.n_events} events versus ${pctR(shallow.avg_roi.value!)} at ${shallow.depth_band} over ${shallow.n_events} events.`,
     expected_impact: `Re-pricing ${fmtUsd(annual.value, 0)} of annual deep-discount spend at the shallower band's ROI would add about ${fmtUsd(recover, 0)}.`,
     fact_ids: [deep.avg_roi.fact_id, shallow.avg_roi.fact_id, annual.fact_id],
     caveats: ["Cells combine several SKUs and retailers; depth is not the only difference between them."],

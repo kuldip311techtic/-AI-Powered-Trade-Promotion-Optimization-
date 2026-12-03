@@ -1,0 +1,144 @@
+[
+ {
+  "promo_id": "P11",
+  "sku_id": "SKU-A",
+  "planted_lift_pct": 40,
+  "discount_pct": 20,
+  "weeks": [
+   10,
+   11
+  ],
+  "baseline_units": [
+   822.0409407215042,
+   827.5341698305851
+  ]
+ },
+ {
+  "promo_id": "P12",
+  "sku_id": "SKU-A",
+  "planted_lift_pct": 35,
+  "discount_pct": 20,
+  "weeks": [
+   36,
+   37
+  ],
+  "baseline_units": [
+   999.725693876128,
+   995.0667310070106
+  ]
+ },
+ {
+  "promo_id": "P21",
+  "sku_id": "SKU-B",
+  "planted_lift_pct": 15,
+  "discount_pct": 15,
+  "weeks": [
+   14,
+   15
+  ],
+  "baseline_units": [
+   571.1019705181491,
+   565.5310690096729
+  ]
+ },
+ {
+  "promo_id": "P22",
+  "sku_id": "SKU-B",
+  "planted_lift_pct": 18,
+  "discount_pct": 15,
+  "weeks": [
+   40,
+   41
+  ],
+  "baseline_units": [
+   645.5253128813188,
+   651.7717559063312
+  ]
+ },
+ {
+  "promo_id": "P31",
+  "sku_id": "SKU-C",
+  "planted_lift_pct": -5,
+  "discount_pct": 10,
+  "weeks": [
+   8,
+   9
+  ],
+  "baseline_units": [
+   1102.0859893198592,
+   1110.9781251483078
+  ]
+ },
+ {
+  "promo_id": "P32",
+  "sku_id": "SKU-C",
+  "planted_lift_pct": -4,
+  "discount_pct": 10,
+  "weeks": [
+   32,
+   33
+  ],
+  "baseline_units": [
+   1335.3712154333382,
+   1330.7193302423273
+  ]
+ },
+ {
+  "promo_id": "P41",
+  "sku_id": "SKU-D",
+  "planted_lift_pct": 25,
+  "discount_pct": 25,
+  "weeks": [
+   20,
+   21
+  ],
+  "baseline_units": [
+   497.7184727978913,
+   495.9532335182973
+  ]
+ },
+ {
+  "promo_id": "P42",
+  "sku_id": "SKU-D",
+  "planted_lift_pct": 28,
+  "discount_pct": 25,
+  "weeks": [
+   44,
+   45
+  ],
+  "baseline_units": [
+   414.0324845225039,
+   414.9741442055543
+  ]
+ },
+ {
+  "promo_id": "P51",
+  "sku_id": "SKU-E",
+  "planted_lift_pct": 60,
+  "discount_pct": 30,
+  "weeks": [
+   24,
+   25,
+   26
+  ],
+  "baseline_units": [
+   273.6215786577136,
+   274.5541106788009,
+   275.91338225222484
+  ]
+ },
+ {
+  "promo_id": "P52",
+  "sku_id": "SKU-E",
+  "planted_lift_pct": 55,
+  "discount_pct": 30,
+  "weeks": [
+   46,
+   47
+  ],
+  "baseline_units": [
+   335.98722919647383,
+   337.1196793970599
+  ]
+ }
+]

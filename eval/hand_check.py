@@ -14,6 +14,12 @@ Truth files are never read by this module.
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault(
+    "TPO_MODE", "classic"
+)  # eval scores the classic engine against the synthetic truths
+
 import math
 import shutil
 import subprocess
@@ -28,7 +34,9 @@ WORKBOOK = ROOT / "eval" / "hand_check.xlsx"
 COMPARED = (
     ROOT / "eval" / "hand_check_compared.xlsx"
 )  # the workbook as recalculated by make eval, with live engine values
-CALC_DIR = ROOT / "eval" / "_calc"  # scratch dir inside the project (the snap LibreOffice cannot see /tmp)
+CALC_DIR = (
+    ROOT / "eval" / "_calc"
+)  # scratch dir inside the project (the snap LibreOffice cannot see /tmp)
 
 # metric key -> (engine key, unit label). The order is the order of the Summary sheet rows.
 METRICS = [
@@ -66,8 +74,13 @@ SUMMARY_COLS = {
     "status": 7,
     "dataset": 8,
 }
-FIXTURE_ROW = 4  # Summary!B4:E4 = sku, retailer, keep_from, keep_to of the fallback fixture
-DATASET_MAIN, DATASET_FALLBACK = "data/test", "data/test, one series trimmed (fallback fixture)"
+FIXTURE_ROW = (
+    4  # Summary!B4:E4 = sku, retailer, keep_from, keep_to of the fallback fixture
+)
+DATASET_MAIN, DATASET_FALLBACK = (
+    "data/test",
+    "data/test, one series trimmed (fallback fixture)",
+)
 FIRST_ROW_CELL, LAST_ROW_CELL = (
     "B16",
     "B17",
@@ -78,12 +91,23 @@ FIRST_ROW_CELL, LAST_ROW_CELL = (
 def collect(session, run, ds) -> dict:
     """Plain dataframes of what the app pipeline produced and consumed (called inside run_eval's session)."""
     from app.db import tenant as T
-    from app.db.models import BaselineWeek, CannibalPair, EventResult, Product, PromoEvent, SalesWeek
+    from app.db.models import (
+        BaselineWeek,
+        CannibalPair,
+        EventResult,
+        Product,
+        PromoEvent,
+        SalesWeek,
+    )
 
     def frame(model, **filters):
-        rows = T.fetch_all(session, model, None, *[getattr(model, k) == v for k, v in filters.items()])
+        rows = T.fetch_all(
+            session, model, None, *[getattr(model, k) == v for k, v in filters.items()]
+        )
         cols = [c.name for c in model.__table__.columns]
-        return pd.DataFrame([{c: getattr(r, c) for c in cols} for r in rows], columns=cols)
+        return pd.DataFrame(
+            [{c: getattr(r, c) for c in cols} for r in rows], columns=cols
+        )
 
     return {
         "events": frame(EventResult, run_id=run.id),
@@ -98,10 +122,15 @@ def collect(session, run, ds) -> dict:
 
 def read_split_files(split: str = "test") -> list:
     data_dir = ROOT / "data" / split
-    return [(f"{n}.csv", (data_dir / f"{n}.csv").read_bytes()) for n in ("sales", "promotions", "products")]
+    return [
+        (f"{n}.csv", (data_dir / f"{n}.csv").read_bytes())
+        for n in ("sales", "promotions", "products")
+    ]
 
 
-def trim_series_files(files: list, sku: str, retailer: str, keep_from: str, keep_to: str) -> list:
+def trim_series_files(
+    files: list, sku: str, retailer: str, keep_from: str, keep_to: str
+) -> list:
     """Fixture for the fallback baseline: data/test with ONE sku x retailer series cut to
     [keep_from, keep_to] (so it has < 26 clean weeks).
     Promotions of that series that fall wholly outside the kept range are dropped with it; everything else
@@ -139,9 +168,14 @@ def run_pipeline(split: str = "test", files: list | None = None) -> dict:
         session = SessionLocal()
         try:
             ds = ingestion_svc.ingest_dataset(
-                session, files, name=f"{split} (hand-check)", storage=LocalDiskStorage(Path(tmp) / "storage")
+                session,
+                files,
+                name=f"{split} (hand-check)",
+                storage=LocalDiskStorage(Path(tmp) / "storage"),
             )
-            run = analysis_svc.run_analysis(analysis_svc.create_run(session, ds.id).id, session=session)
+            run = analysis_svc.run_analysis(
+                analysis_svc.create_run(session, ds.id).id, session=session
+            )
             return collect(session, run, ds)
         finally:
             session.close()
@@ -175,7 +209,16 @@ def recalculate(src: Path, dst: Path, timeout: int = 240) -> None:
     tmp_in = work / "in.xlsx"
     shutil.copyfile(src, tmp_in)
     proc = subprocess.run(
-        [exe, "--headless", "--calc", "--convert-to", "xlsx", "--outdir", str(out), str(tmp_in)],
+        [
+            exe,
+            "--headless",
+            "--calc",
+            "--convert-to",
+            "xlsx",
+            "--outdir",
+            str(out),
+            str(tmp_in),
+        ],
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -256,7 +299,9 @@ def evaluate(
     row_of: dict = {}
     dataset_of: dict = {}
 
-    def pick(code):  # the engine run that produced this event: main, or the fallback fixture run
+    def pick(
+        code,
+    ):  # the engine run that produced this event: main, or the fallback fixture run
         c = fallback_collected if dataset_of[code] == DATASET_FALLBACK else collected
         if c is None:
             raise RuntimeError(f"event {code} needs the fallback fixture run")
@@ -271,7 +316,9 @@ def evaluate(
     events_of = {c: pick(c)["events"].set_index("event_code") for c in dataset_of}
     for (code, key), r in row_of.items():
         if code in events_of[code].index:
-            ws.cell(r, SUMMARY_COLS["engine"]).value = _engine_value(events_of[code].loc[code], key)
+            ws.cell(r, SUMMARY_COLS["engine"]).value = _engine_value(
+                events_of[code].loc[code], key
+            )
     tmp_in = CALC_DIR / "compared_in.xlsx"
     CALC_DIR.mkdir(parents=True, exist_ok=True)
     wb.save(tmp_in)
@@ -299,18 +346,27 @@ def evaluate(
             series.empty or series["method"].iloc[0] != "fallback_median"
         ):
             out["input_mismatches"].append(
-                {"event": code, "what": "the fixture series did not use the fallback baseline in this run"}
+                {
+                    "event": code,
+                    "what": "the fixture series did not use the fallback baseline in this run",
+                }
             )
         for r in range(int(r0), int(r1) + 1):
             we = pd.Timestamp(sh.cell(r, 1).value)
             hit = series[series["week_ending"] == we]
             if hit.empty:
                 out["input_mismatches"].append(
-                    {"event": code, "week": str(we.date()), "what": "week not in engine baseline"}
+                    {
+                        "event": code,
+                        "week": str(we.date()),
+                        "what": "week not in engine baseline",
+                    }
                 )
                 continue
             for col, name in ((2, "actual_units"), (4, "baseline_units")):
-                if not _close(float(sh.cell(r, col).value), float(hit[name].iloc[0]), 1e-9, 1e-6):
+                if not _close(
+                    float(sh.cell(r, col).value), float(hit[name].iloc[0]), 1e-9, 1e-6
+                ):
                     out["input_mismatches"].append(
                         {
                             "event": code,
@@ -343,22 +399,37 @@ def evaluate(
             if key == "verdict":
                 good = wv == ev
             else:
-                wv = None if wv is None or (isinstance(wv, str) and wv.startswith("#")) else float(wv)
-                good = wv is not None and ev is not None and _close(wv, ev, rel, abs_tol)
+                wv = (
+                    None
+                    if wv is None or (isinstance(wv, str) and wv.startswith("#"))
+                    else float(wv)
+                )
+                good = (
+                    wv is not None and ev is not None and _close(wv, ev, rel, abs_tol)
+                )
             rec["metrics"][key] = {"workbook": wv, "engine": ev, "pass": bool(good)}
             if not good:
                 rec["pass"] = False
-                out["mismatches"].append({"event": code, "metric": key, "workbook": wv, "engine": ev})
+                out["mismatches"].append(
+                    {"event": code, "metric": key, "workbook": wv, "engine": ev}
+                )
         b = pick(code)["baseline"]
-        sk, rt = vals[_sheet_name(vals, code)]["B5"].value, vals[_sheet_name(vals, code)]["B6"].value
+        sk, rt = (
+            vals[_sheet_name(vals, code)]["B5"].value,
+            vals[_sheet_name(vals, code)]["B6"].value,
+        )
         m = b[(b["sku"] == sk) & (b["retailer"] == rt)]["method"]
         rec["baseline_method"] = None if m.empty else m.iloc[0]
         ok_all &= rec["pass"]
         out["events"].append(rec)
     out["n_events"] = len(out["events"])
     out["n_metrics_checked"] = sum(len(e["metrics"]) for e in out["events"])
-    out["n_metrics_passed"] = sum(m["pass"] for e in out["events"] for m in e["metrics"].values())
-    out["status"] = "PASS" if ok_all and out["events"] and not out["input_mismatches"] else "FAIL"
+    out["n_metrics_passed"] = sum(
+        m["pass"] for e in out["events"] for m in e["metrics"].values()
+    )
+    out["status"] = (
+        "PASS" if ok_all and out["events"] and not out["input_mismatches"] else "FAIL"
+    )
     return out
 
 
@@ -369,7 +440,10 @@ def _sheet_name(wb, code: str) -> str:
 def summary_line(r: dict) -> str:
     if r.get("error"):
         return f"hand_check: FAIL ({r['error']})"
-    per = ", ".join(f"{e['event']} {e['tactic']} {'ok' if e['pass'] else 'MISMATCH'}" for e in r["events"])
+    per = ", ".join(
+        f"{e['event']} {e['tactic']} {'ok' if e['pass'] else 'MISMATCH'}"
+        for e in r["events"]
+    )
     return (
         f"hand_check: {r['status']}  {r['n_metrics_passed']}/{r['n_metrics_checked']} metrics "
         f"across {r['n_events']} events "

@@ -37,6 +37,26 @@ export function DevToolbar() {
           ))}
         </select>
       </label>
+      <label>
+        App mode
+        <select
+          value={s.appMode}
+          title="What GET /api/health reports. The page reloads because the mode is read once."
+          onChange={(e) => {
+            setMockSettings({ appMode: e.target.value as "scorecard" | "classic" });
+            window.location.reload();
+          }}
+        >
+          <option value="scorecard">Scorecard</option>
+          <option value="classic">Classic</option>
+        </select>
+      </label>
+      {s.appMode === "scorecard" && (
+        <label className="check" title="Scorecard mode: with margin data ROI is shown; without it ROI is n/a. Applies to the next request.">
+          <input type="checkbox" checked={s.hasMargin} onChange={(e) => setMockSettings({ hasMargin: e.target.checked })} />
+          Has margin data
+        </label>
+      )}
       <label className="check">
         <input type="checkbox" checked={s.badReconciliation} onChange={(e) => setMockSettings({ badReconciliation: e.target.checked })} />
         Break reconciliation

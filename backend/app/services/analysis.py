@@ -27,12 +27,16 @@ from app.db.models import (
     Recommendation,
     SalesWeek,
     TacticResponse,
+    ValidationIssue,
 )
 from app.db.session import SessionLocal
 from app.engine.analysis import run_engine
 from app.engine.narrative import Names, Vocab
 from app.engine.rules import run_rules
+from app.engine.scorecard import run_scorecard
+from app.engine.scorecard_facts import scorecard_findings
 from app.services import narrative as narrative_svc
+from app.services import scorecard as scorecard_svc
 
 ENGINE_VERSION = "m4-1.0"
 FACT_SUFFIX = {
@@ -67,13 +71,19 @@ def create_run(session: Session, dataset_id: str, tenant_id: str | None = None) 
         raise AnalysisError("dataset not found")
     if ds.status != "validated":
         raise AnalysisError("dataset is not validated; nothing is computed until a validated dataset is run")
+    cfg = load_config(session, tid)
+    wd = (ds.summary or {}).get(
+        "week_ending_day"
+    )  # a dataset whose weeks end on another day than the default
+    if wd:
+        cfg["ingestion"]["week_ending_day"] = wd
     run = T.new_row(
         AnalysisRun,
         tid,
         dataset_id=dataset_id,
         status="created",
         engine_version=ENGINE_VERSION,
-        config_snapshot=load_config(session, tid),
+        config_snapshot=cfg,
     )
     session.add(run)
     session.commit()
@@ -85,14 +95,18 @@ def _nan(v):
 
 
 def load_frames(session: Session, tid: str, dataset_id: str):
+    ds = T.get_by_id(session, Dataset, dataset_id, tid)
+    explicit_economics = bool((ds.summary or {}).get("input_format")) if ds is not None else False
     where = lambda m: m.dataset_id == dataset_id  # noqa: E731
     products = pd.DataFrame(
         [
             {
                 "sku": p.sku,
+                "product_name": p.product_name,
                 "subcategory": p.subcategory,
                 "list_price": p.list_price if p.list_price is not None else float("nan"),
                 "unit_cogs": p.unit_cogs if p.unit_cogs is not None else float("nan"),
+                "unit_margin": p.unit_margin if p.unit_margin is not None else float("nan"),
                 "flags": p.flags or [],
             }
             for p in T.fetch_all(session, Product, tid, where(Product))
@@ -107,11 +121,19 @@ def load_frames(session: Session, tid: str, dataset_id: str):
                 "units": r.units,
                 "avg_price": r.avg_price if r.avg_price is not None else float("nan"),
                 "acv": r.acv,
+                "stores": r.stores if r.stores is not None else float("nan"),
+                "benchmark_baseline": r.benchmark_baseline
+                if r.benchmark_baseline is not None
+                else float("nan"),
                 "flags": r.flags or [],
             }
             for r in T.fetch_all(session, SalesWeek, tid, where(SalesWeek))
         ]
     )
+    if sales["stores"].isna().all():  # not in this dataset: the engine then treats the columns as absent
+        sales = sales.drop(columns="stores")
+    if sales["benchmark_baseline"].isna().all():
+        sales = sales.drop(columns="benchmark_baseline")
     promo_rows = T.fetch_all(session, PromoEvent, tid, where(PromoEvent))
     promos = pd.DataFrame(
         [
@@ -125,10 +147,14 @@ def load_frames(session: Session, tid: str, dataset_id: str):
                 "discount_per_unit": p.discount_per_unit,
                 "fixed_fee": p.fixed_fee,
                 "flags": p.flags or [],
+                "depth": p.depth if p.depth is not None else float("nan"),
+                "trade_spend": p.trade_spend if p.trade_spend is not None else float("nan"),
             }
             for p in promo_rows
         ]
     )
+    if not explicit_economics:  # the synthetic layout: the engine derives depth and spend from the discount
+        promos = promos.drop(columns=["depth", "trade_spend"])
     return products, sales, promos, {p.event_code: p.id for p in promo_rows}
 
 
@@ -233,6 +259,39 @@ def _persist_m2(session: Session, tid: str, run: AnalysisRun, res, promo_ids: di
         ]
     )
     return ids
+
+
+def _persist_scorecard_facts(session: Session, tid: str, run: AnalysisRun, cfg: dict, results: dict) -> int:
+    """Scorecard-mode facts (the numbers on the page, each with its math). The classic evt:* facts (which use
+    the cannibalization-aware formulas) are replaced; the classic fact ids on event rows are cut down to the
+    ones that still exist."""
+    rows = scorecard_findings(results, cfg)
+    for f in T.fetch_all(session, Finding, tid, Finding.run_id == run.id, Finding.fact_id.like("evt:%")):
+        session.delete(f)
+    session.flush()
+    session.add_all(
+        [
+            T.new_row(
+                Finding,
+                tid,
+                run_id=run.id,
+                fact_id=f["fact_id"],
+                value=f["value"],
+                unit=f["unit"],
+                label=f["label"],
+                math=f["math"],
+            )
+            for f in rows
+        ]
+    )
+    have = {f["fact_id"] for f in rows}
+    for er in T.fetch_all(session, EventResult, tid, EventResult.run_id == run.id):
+        er.fact_ids = {
+            k: f"evt:{er.event_code}:{v}"
+            for k, v in FACT_SUFFIX.items()
+            if f"evt:{er.event_code}:{v}" in have
+        }
+    return len(rows)
 
 
 def _metric(label, value, fact_id):
@@ -358,12 +417,45 @@ def run_analysis(
             products, sales, promos, promo_ids = load_frames(session, tid, run.dataset_id)
             timings["load_s"] = round(time.perf_counter() - t, 3)
             t = time.perf_counter()
-            res = run_engine(products, sales, promos, cfg)
+            scorecard_mode = cfg.get("mode") == "scorecard"
+            if scorecard_mode:
+                ds = T.get_by_id(session, Dataset, run.dataset_id, tid)
+                issues = [
+                    {
+                        "code": i.code,
+                        "severity": i.severity,
+                        "message": i.message,
+                        "handling": i.handling,
+                        "rows_affected": i.rows_affected,
+                    }
+                    for i in T.fetch_all(session, ValidationIssue, tid, ValidationIssue.dataset_id == ds.id)
+                ]
+                sc = run_scorecard(
+                    products,
+                    sales,
+                    promos,
+                    cfg,
+                    issues=issues,
+                    accounting=(ds.summary or {}).get("client_accounting") or ds.row_accounting,
+                    run_id=run.id,
+                    engine_version=ENGINE_VERSION,
+                )
+                res = sc.engine
+            else:
+                res = run_engine(products, sales, promos, cfg)
             timings["engine_s"] = round(time.perf_counter() - t, 3)
             t = time.perf_counter()
             _persist_m2(session, tid, run, res, promo_ids)
             timings["persist_s"] = round(time.perf_counter() - t, 3)
-            timings.update(_persist_m3_m4(session, tid, run, cfg, res, sales, products, llm_transport))
+            if scorecard_mode:
+                _persist_scorecard_facts(session, tid, run, cfg, sc.results)
+                t = time.perf_counter()
+                readout = scorecard_svc.generate_readout(session, cfg, run.id, sc.results, tid, llm_transport)
+                timings["narrative_s"] = round(time.perf_counter() - t, 3)
+                run.results = {**sc.results, "readout": readout}
+                run.narrative = {"mode": readout["source"], "scorecard": True, "notes": readout["notes"]}
+            else:
+                timings.update(_persist_m3_m4(session, tid, run, cfg, res, sales, products, llm_transport))
             run.message = f"{len(res.events)} events analysed" + (
                 f"; {len(res.skipped)} skipped ({', '.join(res.skipped[:5])}"
                 f"{', ...' if len(res.skipped) > 5 else ''}; listed as V13 in the validation report)"

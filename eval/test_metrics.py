@@ -34,7 +34,9 @@ def test_roi_sign_accuracy_counts_matching_signs():
     table = per_event_table(_truth(), _est([0.4, 0.3, 0.2], [110, 190, 330]))
     s3 = score_s3(table)
     assert s3["n_events"] == 3
-    assert s3["value"] == round(2 / 3, 4)  # event B flipped from Loser to a positive ROI
+    assert s3["value"] == round(
+        2 / 3, 4
+    )  # event B flipped from Loser to a positive ROI
     assert s3["status"] == "FAIL"  # target is 0.90
 
 

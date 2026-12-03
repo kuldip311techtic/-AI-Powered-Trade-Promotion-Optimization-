@@ -9,10 +9,12 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 Unit = Literal["usd", "pct", "units", "ratio", "count", "weeks"]
-Verdict = Literal["Strong", "Profitable", "Loser", "n/a"]
+# classic: Strong | Profitable | Loser | n/a. scorecard: the labels in config scorecard.verdicts.labels
+# (Worked | Broke even | Lost money | n/a by default), so this is a plain string.
+Verdict = str
 Confidence = Literal["High", "Medium", "Low"]
 
 
@@ -31,6 +33,9 @@ class HealthOut(BaseModel):
     tenant_id: str
     engine_version: str
     llm_mode: Literal["llm", "template"]
+    mode: Literal[
+        "scorecard", "classic"
+    ]  # config `mode`: scorecard hides cannibalization, R1-R6 cards, shortlist, Past runs
 
 
 # ---- 2/3. POST /api/datasets, GET /api/datasets/{dataset_id}
@@ -44,7 +49,7 @@ class IssueOut(BaseModel):
     code: str
     severity: Literal["error", "warning", "info"]
     fix: str
-    file: Literal["sales", "promotions", "products"]
+    file: str  # sales | promotions | products, or consumption | tpm for the client layout
     locator: str
     message: str
     handling: str
@@ -103,6 +108,7 @@ class RunOut(BaseModel):
     message: str | None = None
     n_events: int = 0
     llm_cost_usd: float = 0.0
+    mode: Literal["scorecard", "classic"] = "classic"
 
 
 class RunList(BaseModel):
@@ -266,6 +272,27 @@ class ErrorOut(BaseModel):
 
 
 # Registry used by routes, docs and tests: (method, path, summary, response model)
+class ScorecardResults(BaseModel):
+    """GET /api/runs/{run_id}/results.json: the scorecard-mode results export (scorecard_results_v1)."""
+
+    schema_: str = Field(alias="schema")
+    mode: Literal["scorecard"]
+    run_id: str | None = None
+    engine_version: str | None = None
+    settings: dict
+    units: dict
+    summary: dict
+    events: list[dict]
+    cuts: dict
+    baseline: dict
+    data_quality: dict
+    caveats: list[dict]
+    readout: dict | None = None
+    context: dict | None = None
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
 ENDPOINTS: list[tuple[str, str, str, type[BaseModel]]] = [
     ("GET", "/api/health", "Service health", HealthOut),
     (
@@ -314,4 +341,10 @@ ENDPOINTS: list[tuple[str, str, str, type[BaseModel]]] = [
         RecommendationsOut,
     ),
     ("GET", "/api/runs/{run_id}/facts/{fact_id}", "Show the math for any fact_id", FactMath),
+    (
+        "GET",
+        "/api/runs/{run_id}/results.json",
+        "Scorecard mode: the run's results JSON (events, cuts, data-quality warnings, caveats, AI readout)",
+        ScorecardResults,
+    ),
 ]

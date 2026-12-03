@@ -18,7 +18,9 @@ def main() -> int:
     engine = get_engine()
     host = engine.url.host
     if settings.app_env != "local" or host not in LOCAL_HOSTS:
-        print(f"Refusing: db-reset is local-only (APP_ENV={settings.app_env}, host={host}).")
+        print(
+            f"Refusing: db-reset is local-only (APP_ENV={settings.app_env}, host={host})."
+        )
         return 1
 
     shown = engine.url.render_as_string(hide_password=True)

@@ -1,14 +1,20 @@
 // TypeScript mirrors of the pydantic models in backend/app/schemas/api.py (see docs/api_contract.md).
 
 export type Unit = "usd" | "pct" | "units" | "ratio" | "count" | "weeks";
-export type Verdict = "Strong" | "Profitable" | "Loser";
+/** Classic labels (Strong/Profitable/Loser) and scorecard labels (Worked/Broke even/Lost money), plus "n/a" when ROI is null.
+ *  The backend sends a free string, so any other label must still render (see components/Badges.tsx). */
+export type KnownVerdict = "Strong" | "Profitable" | "Loser" | "Worked" | "Broke even" | "Lost money" | "n/a";
+export type Verdict = KnownVerdict | (string & {});
+/** App-wide mode from GET /api/health (config `mode`). */
+export type AppMode = "scorecard" | "classic";
 export type Confidence = "High" | "Medium" | "Low";
 export type Severity = "error" | "warning" | "info";
 
 /** Every number on screen is a Metric; fact_id resolves to the "show the math" view. */
 export interface Metric {
   label: string;
-  value: number;
+  /** null when the number cannot be computed (e.g. ROI without margin data): show "n/a", never 0 or NaN */
+  value: number | null;
   unit: Unit;
   fact_id: string;
 }
@@ -38,6 +44,8 @@ export interface HealthOut {
   tenant_id: string;
   engine_version: string;
   llm_mode: string;
+  /** absent on an older backend: treated as "classic" */
+  mode?: AppMode;
 }
 
 // ---- Datasets (M1) ----
@@ -108,6 +116,7 @@ export interface RunOut {
   message: string | null;
   n_events: number;
   llm_cost_usd: number | null;
+  mode?: AppMode;
 }
 
 export interface RunList {
@@ -147,7 +156,7 @@ export interface RunOverview {
   run: RunOut;
   /** may be an empty object for a run whose engine produced no rows */
   headline: Headline;
-  verdict_counts: Partial<Record<Verdict, number>>;
+  verdict_counts: Record<string, number>;
   executive_summary: ExecutiveSummary | null;
   top_recommendations: RecommendationCard[];
 }
@@ -262,4 +271,113 @@ export interface RecommendationsOut {
   executive_summary: ExecutiveSummary | null;
   cards: RecommendationCard[];
   shortlist: ShortlistRow[];
+}
+
+// ---- Scorecard mode: GET /api/runs/{id}/results.json (ScorecardResults, docs/api_contract.md section 13) ----
+export interface ResultsEvent {
+  event_code: string;
+  sku: string;
+  sku_name?: string | null;
+  retailer: string;
+  subcategory?: string | null;
+  tactic: string;
+  start?: string;
+  end?: string;
+  n_weeks?: number;
+  depth_pct: number | null;
+  depth_band: string;
+  baseline_units: number;
+  actual_units?: number;
+  incremental_units: number;
+  /** a percent number: 25.3 means 25.3% */
+  lift_pct: number | null;
+  trade_spend: number | null;
+  incremental_margin?: number | null;
+  /** a ratio: 0.2 means 20%; null when margin or spend is missing */
+  roi: number | null;
+  roi_reason: string | null;
+  verdict: Verdict;
+  margin_source?: string;
+  baseline_method?: string;
+  n_clean_weeks?: number;
+  limited_baseline: boolean;
+  flags?: string[];
+  /** {field_name: fact_id} for every non-null numeric field (depth_pct, baseline_units, actual_units, incremental_units,
+   *  lift_pct, trade_spend, incremental_margin, roi). A null value has no fact id. */
+  fact_ids?: Record<string, string>;
+}
+
+export interface CutRow {
+  tactic?: string;
+  depth_band?: string;
+  sku?: string;
+  rank: number;
+  n_events: number;
+  avg_lift_pct: number | null;
+  total_incremental_units: number;
+  avg_incremental_units: number;
+  avg_roi: number | null;
+  total_spend?: number | null;
+  low_evidence: boolean;
+  limited_baseline_events?: number;
+  /** {field_name: fact_id}: n_events, avg_lift_pct, total_incremental_units, avg_incremental_units, avg_roi, total_spend */
+  fact_ids?: Record<string, string>;
+}
+
+export interface ResultsSummary {
+  n_events: number;
+  n_skus?: number;
+  total_incremental_units: number;
+  avg_lift_pct: number | null;
+  overall_lift_pct?: number | null;
+  total_spend?: number | null;
+  roi: number | null;
+  roi_available: boolean;
+  ranking_basis: "roi" | "incremental_units_and_lift" | string;
+  verdict_counts?: Record<string, number>;
+  events_without_roi?: Record<string, number>;
+  /** {field_name: fact_id}: n_events, n_skus, total_incremental_units, avg_lift_pct, overall_lift_pct, total_spend, roi */
+  fact_ids?: Record<string, string>;
+}
+
+export interface DataQualityWarning {
+  code: string;
+  severity: Severity;
+  message: string;
+  issues?: number;
+  rows_affected?: number;
+  handling?: string;
+}
+
+export interface ReadoutItem {
+  text: string;
+  fact_ids: string[];
+}
+
+export interface Readout {
+  source: "llm" | "template" | string;
+  grounding_ok: boolean;
+  prompt_version?: string;
+  attempts?: number;
+  notes?: string[];
+  headline: ReadoutItem;
+  takeaways: ReadoutItem[];
+  try_next: ReadoutItem[];
+  caveats: (ReadoutItem & { caveat_id: string })[];
+}
+
+export interface ScorecardResults {
+  schema: string;
+  mode: "scorecard";
+  run_id: string | null;
+  engine_version?: string;
+  settings: { verdicts?: { worked_above: number; lost_below: number; labels: Record<string, string> }; depth_bands?: string[]; low_evidence_below_events?: number } & Record<string, unknown>;
+  units: Record<string, string>;
+  summary: ResultsSummary;
+  events: ResultsEvent[];
+  cuts: { by_tactic: CutRow[]; by_depth_band: CutRow[]; by_sku: CutRow[] };
+  baseline: { method_counts?: Record<string, number>; events_with_limited_baseline?: number; min_clean_weeks?: number } & Record<string, unknown>;
+  data_quality: { warnings: DataQualityWarning[]; row_accounting?: Record<string, RowAccounting> };
+  caveats: { id: string; text: string; fact_ids: string[] }[];
+  readout: Readout | null;
 }

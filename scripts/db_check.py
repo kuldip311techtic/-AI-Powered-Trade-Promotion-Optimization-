@@ -22,13 +22,19 @@ def main() -> int:
     except DBAPIError as exc:
         msg = str(exc)
         if "YOUR_PG_USER" in shown:
-            print("DATABASE_URL still has the placeholder user. Edit .env with your Postgres user/password.")
+            print(
+                "DATABASE_URL still has the placeholder user. Edit .env with your Postgres user/password."
+            )
         elif "password authentication failed" in msg:
-            print("FAILED: password authentication failed. Check the user/password in DATABASE_URL in .env.")
+            print(
+                "FAILED: password authentication failed. Check the user/password in DATABASE_URL in .env."
+            )
         elif "does not exist" in msg:
             print("FAILED: the database does not exist. Run: make db-create")
         elif "Connection refused" in msg or "could not connect" in msg:
-            print("FAILED: connection refused. Is Postgres running on the host and port in DATABASE_URL?")
+            print(
+                "FAILED: connection refused. Is Postgres running on the host and port in DATABASE_URL?"
+            )
         else:
             print(f"FAILED: {msg.splitlines()[0]}")
         return 1

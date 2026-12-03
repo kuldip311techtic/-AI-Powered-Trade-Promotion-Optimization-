@@ -13,6 +13,12 @@ The estimate is labelled as an estimate. Replace it with the logged llm_call cos
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault(
+    "TPO_MODE", "classic"
+)  # eval scores the classic engine against the synthetic truths
+
 import json
 import math
 import sys
@@ -48,7 +54,10 @@ def build_10k(split: str = "test") -> list[tuple[str, bytes]]:
         for n in ("sales", "promotions", "products")
     )
     clone = sorted(sales["retailer"].unique())[-1]
-    s2, p2 = sales[sales["retailer"] == clone].copy(), promos[promos["retailer"] == clone].copy()
+    s2, p2 = (
+        sales[sales["retailer"] == clone].copy(),
+        promos[promos["retailer"] == clone].copy(),
+    )
     s2["retailer"], p2["retailer"] = f"{clone} (copy)", f"{clone} (copy)"
     p2["event_code"] = p2["event_code"] + "-C"
     return [
@@ -64,7 +73,9 @@ def _est_tokens(text: str) -> int:
 
 def measure(split: str = "test") -> dict:
     files = build_10k(split)
-    rows = {n.split(".")[0]: len(pd.read_csv(__import__("io").BytesIO(b))) for n, b in files}
+    rows = {
+        n.split(".")[0]: len(pd.read_csv(__import__("io").BytesIO(b))) for n, b in files
+    }
     out: dict = {
         "split": split,
         "rows": rows,
@@ -83,7 +94,9 @@ def measure(split: str = "test") -> dict:
         try:
             with TestClient(app) as c:
                 t0 = time.perf_counter()
-                up = c.post("/api/datasets", files=[("files", (n, b)) for n, b in files])
+                up = c.post(
+                    "/api/datasets", files=[("files", (n, b)) for n, b in files]
+                )
                 t_upload = time.perf_counter()
                 ds = up.json()
                 run = c.post("/api/runs", json={"dataset_id": ds["id"]}).json()
@@ -102,7 +115,8 @@ def measure(split: str = "test") -> dict:
         finally:
             ingestion_svc.get_storage = orig
         out["pass_time"] = (
-            out["seconds"]["total"] <= TARGET_SECONDS and out["rows_total"] >= 0.9 * TARGET_ROWS
+            out["seconds"]["total"] <= TARGET_SECONDS
+            and out["rows_total"] >= 0.9 * TARGET_ROWS
         )
 
         # Live-LLM cost estimate: replay the narrative step with a stand-in transport that returns the
@@ -123,7 +137,9 @@ def measure(split: str = "test") -> dict:
             from app.db.models import Recommendation
 
             recs = sorted(
-                T.fetch_all(session, Recommendation, None, Recommendation.run_id == first.id),
+                T.fetch_all(
+                    session, Recommendation, None, Recommendation.run_id == first.id
+                ),
                 key=lambda r: r.rank,
             )
             template_json.update(
@@ -136,7 +152,9 @@ def measure(split: str = "test") -> dict:
                 }
             )
             second_row = analysis_svc.create_run(session, ds["id"])
-            second = analysis_svc.run_analysis(second_row.id, session=session, llm_transport=transport)
+            second = analysis_svc.run_analysis(
+                second_row.id, session=session, llm_transport=transport
+            )
             calls = T.fetch_all(session, LLMCall, None, LLMCall.run_id == second.id)
             out["live_llm_estimate"] = {
                 "basis": "ESTIMATE: tokens = characters / 4 of the real prompt and of a template-length "

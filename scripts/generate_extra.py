@@ -35,7 +35,15 @@ def main(argv=None) -> int:
         s = gen.write_split(f"seed{seed}", seed, out, priors)
         print(
             f"seed{seed}:",
-            {k: s[k] for k in ("n_events", "events_by_verdict", "n_issues", "sales_rows_in_file")},
+            {
+                k: s[k]
+                for k in (
+                    "n_events",
+                    "events_by_verdict",
+                    "n_issues",
+                    "sales_rows_in_file",
+                )
+            },
         )
     print("wrote", out)
     return 0

@@ -5,6 +5,14 @@ Issue codes (definitions in poc/poc_brief.md):
  V4 negative/non-numeric units · V5 missing/zero/outlier price · V6 stockout window · V7 missing week
  V8 promo end before start · V9 overlapping promos · V10 invalid discount · V11 unmapped tactic
  V12 invalid product margin inputs · V13 promotion the engine cannot analyse (kept in the data, skipped by M2)
+Scorecard-mode (client files, see client_import.py):
+ V14 consumption row with 0 units and no price = missing week · V15 week with fewer stores than the minimum
+ V16 SKU with too few weeks, excluded · V17 promotion with no visible price cut
+ T1 TPM row out of scope · T2 TPM row with no usable window · T3 matched promotion with no spend figure
+ T4 matched promotion with no valid shelf prices · T5 promo run with no TPM promotion
+ T6 TPM promotion with no promo weeks · T7 TPM account chosen automatically (info)
+ Plan layout (plan_import.py): P1 more than one retailer · P2 SKU count outside 3-5 · P3 week_start not Monday
+ P4 promo_id reused for separate windows (split) · P5 promo weeks with no promo_id (grouped by run)
 
 Non-finite numbers (inf, -inf, nan) are never valid: units -> V4, avg_price -> V5, discount_per_unit and
 fixed_fee -> V10 (an unusable fee makes the trade spend unusable), list_price / unit_cogs -> V12.
@@ -31,7 +39,7 @@ REQUIRED = {
 OPTIONAL = {
     "sales": ["acv"],
     "promotions": ["fixed_fee"],
-    "products": ["product_name", "pack_size"],
+    "products": ["product_name", "pack_size", "unit_margin"],
 }
 KINDS = ["sales", "promotions", "products"]
 
@@ -58,6 +66,9 @@ SEVERITY_BY_HANDLING = {
     "map_to_other_flag": "warning",
     "flag_only": "warning",
     "skip_event": "warning",
+    "treat_as_missing": "warning",
+    "exclude_sku": "warning",
+    "drop_out_of_scope": "info",
 }
 FIX_TEXT = {
     "exclude_row": "Row excluded and counted in the reconciliation "
@@ -68,6 +79,9 @@ FIX_TEXT = {
     "map_to_other_flag": "Treated as tactic Other; row kept and flagged",
     "flag_only": "Flagged; no data changed",
     "skip_event": "Event kept in the data but skipped by the analysis (no lift, ROI or recommendations)",
+    "treat_as_missing": "Treated as a missing week, not as zero sales; row left out of the series",
+    "exclude_sku": "SKU left out of the analysis; its rows are counted in the reconciliation",
+    "drop_out_of_scope": "Row outside the configured scope (account, status or type); counted, not analysed",
 }
 
 
@@ -299,6 +313,17 @@ def _loc(**kw) -> str:
     return ";".join(f"{k}={v}" for k, v in kw.items())
 
 
+WEEKDAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def week_ending_weekday(cfg: dict) -> int:
+    """Weekday index (Monday = 0) of ingestion.week_ending_day."""
+    name = str(cfg["ingestion"]["week_ending_day"]).strip().lower()
+    if name not in WEEKDAY_NAMES:
+        raise IngestError(f"ingestion.week_ending_day '{name}' is not a weekday name")
+    return WEEKDAY_NAMES.index(name)
+
+
 def next_week_ending(d: date, weekday: int = 5) -> date:
     return d + timedelta(days=(weekday - d.weekday()) % 7)
 
@@ -306,10 +331,10 @@ def next_week_ending(d: date, weekday: int = 5) -> date:
 def promo_weeks(start: date, end: date, cfg: dict) -> list[date]:
     """Week-ending dates counted as promo weeks.
 
-    A week counts when the event covers >= min_days of its 7 days.
+    A week counts when the event covers >= min_days of its 7 days. Weeks end on ingestion.week_ending_day.
     """
     min_days = cfg["ingestion"]["week_alignment"]["min_days"]
-    out, we = [], next_week_ending(start)
+    out, we = [], next_week_ending(start, week_ending_weekday(cfg))
     while we - timedelta(days=6) <= end:
         ws = we - timedelta(days=6)
         overlap = (min(end, we) - max(start, ws)).days + 1
@@ -363,6 +388,11 @@ def _clean_products(raw: pd.DataFrame, issues: list[dict]) -> pd.DataFrame:
     for c in ["product_name", "pack_size"]:
         if c not in df:
             df[c] = None
+    if "unit_margin" not in df:
+        df["unit_margin"] = np.nan
+    df["unit_margin"] = df["unit_margin"].map(
+        _num
+    )  # optional profit per unit; a valid one makes the margin usable
     df["list_price"] = df["list_price"].map(_num)
     df["unit_cogs"] = df["unit_cogs"].map(_num)
     df["flags"] = [[] for _ in range(len(df))]
@@ -383,6 +413,9 @@ def _clean_products(raw: pd.DataFrame, issues: list[dict]) -> pd.DataFrame:
                 "exclude_row",
             )
             keep.append(False)
+        elif r["unit_margin"] > 0:
+            seen.add(r["sku"])
+            keep.append(True)
         elif not (r["list_price"] > 0) or not (r["unit_cogs"] >= 0) or r["unit_cogs"] >= r["list_price"]:
             _issue(
                 issues,
@@ -405,9 +438,7 @@ def _clean_products(raw: pd.DataFrame, issues: list[dict]) -> pd.DataFrame:
 # --------------------------------------------------------------------------- sales
 def _clean_sales(raw: pd.DataFrame, skus: set[str], cfg: dict, issues: list[dict]):
     V = cfg["ingestion"]["validation"]
-    wd = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].index(
-        cfg["ingestion"]["week_ending_day"].lower()
-    )
+    wd = week_ending_weekday(cfg)
     df = raw.copy()
     n_in = len(df)
     df["source_row"] = np.arange(n_in) + 2
@@ -595,6 +626,9 @@ def _clean_promotions(raw: pd.DataFrame, skus: set[str], sales: pd.DataFrame, cf
     df["_fee_bad"] = ~fee_blank & df["fixed_fee"].isna()  # present but not a finite number -> V10
     df["fixed_fee"] = df["fixed_fee"].fillna(0.0)  # a blank fee means no fee
     df["discount_per_unit"] = df["discount_per_unit"].map(_num)
+    for c in ("depth", "trade_spend"):  # optional explicit figures (plan layout); blank = not available
+        if c in df:
+            df[c] = df[c].map(_num)
     df["tactic_raw"] = df["tactic"].astype(str).str.strip()
     df["start"] = df["start_date"].map(parse_date)
     df["end"] = df["end_date"].map(parse_date)
@@ -655,12 +689,15 @@ def _clean_promotions(raw: pd.DataFrame, skus: set[str], sales: pd.DataFrame, cf
         bad_discount = not (d > 0) or (
             ref_price == ref_price and d >= V["max_discount_share_of_price"] * ref_price
         )
-        if bad_discount or r["_fee_bad"]:
+        bad_spend = "trade_spend" in df and r["trade_spend"] < 0
+        if bad_discount or r["_fee_bad"] or bad_spend:
             why = []
             if bad_discount:
                 why.append("discount_per_unit is not positive or is at/above the regular price")
             if r["_fee_bad"]:
                 why.append("fixed_fee is not a finite number")
+            if bad_spend:
+                why.append("trade spend is negative")
             _issue(issues, "V10", "promotions", _loc(event_code=code), "; ".join(why), "exclude_row")
             keep[i] = False
     # V9: overlapping events for the same sku x retailer; keep the earlier start (ties: first in file)

@@ -1,13 +1,22 @@
 import type { Confidence, Severity, Verdict } from "../types";
 
-const VERDICT_GLYPH: Record<Verdict, string> = { Strong: "▲", Profitable: "●", Loser: "▼" };
+// Known labels get a glyph; any other label (the backend sends a free string) still renders, with a neutral glyph.
+const VERDICT_GLYPH: Record<string, string> = {
+  Strong: "▲", Profitable: "●", Loser: "▼",
+  Worked: "▲", "Broke even": "●", "Lost money": "▼", "n/a": "–",
+};
+const VERDICT_TITLE: Record<string, string> = {
+  "n/a": "No verdict: ROI could not be calculated (usually needs margin data)",
+};
+/** CSS class suffix: lower case, non-letters become "-" ("Lost money" -> "lost-money", "n/a" -> "n-a"). */
+export const verdictClass = (v: string): string => v.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/** Verdict chip: glyph + text + colour (never colour only). Colour-blind-safe blue / grey / orange. */
-export function VerdictChip({ verdict }: { verdict: Verdict | string }) {
-  const v = verdict as Verdict;
+/** Verdict chip: glyph + text + colour (never colour only). Classic: blue / grey / orange. Scorecard: green / amber / red / grey. */
+export function VerdictChip({ verdict, label }: { verdict: Verdict | string; /** text to show instead of the verdict string (e.g. "Not rated" for "n/a") */ label?: string }) {
+  const v = String(verdict);
   return (
-    <span className={`chip verdict verdict-${String(verdict).toLowerCase()}`}>
-      <span aria-hidden="true">{VERDICT_GLYPH[v] ?? "○"}</span> {verdict}
+    <span className={`chip verdict verdict-${verdictClass(v)}`} title={VERDICT_TITLE[v]}>
+      <span aria-hidden="true">{VERDICT_GLYPH[v] ?? "○"}</span> {label ?? v}
     </span>
   );
 }

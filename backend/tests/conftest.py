@@ -19,6 +19,23 @@ from app.storage import LocalDiskStorage  # noqa: E402
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
 
+def pytest_configure(config):
+    # also in pyproject.toml, but `pytest tests ../eval` runs from a root that has no ini file
+    config.addinivalue_line(
+        "markers", "scorecard: runs in the shipped scorecard mode (others pin classic via TPO_MODE)"
+    )
+
+
+@pytest.fixture(autouse=True)
+def classic_mode_unless_scorecard(monkeypatch, request):
+    """The shipped default is `mode: scorecard`. The older tests pin the classic pipeline (TPO_MODE);
+    scorecard tests opt in with @pytest.mark.scorecard."""
+    if request.node.get_closest_marker("scorecard"):
+        monkeypatch.delenv("TPO_MODE", raising=False)
+    else:
+        monkeypatch.setenv("TPO_MODE", "classic")
+
+
 @pytest.fixture(autouse=True)
 def hermetic_llm_settings(monkeypatch):
     """Tests never depend on the developer's .env: no provider override, no keys, no model override.

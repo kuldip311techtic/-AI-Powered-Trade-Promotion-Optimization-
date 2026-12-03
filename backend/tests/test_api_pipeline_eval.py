@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 # ---------------- contract
-def test_twelve_endpoints_each_with_a_valid_example():
-    assert len(S.ENDPOINTS) == 12  # the 11 in the spec + PUT mapping
+def test_thirteen_endpoints_each_with_a_valid_example():
+    assert len(S.ENDPOINTS) == 13  # the 11 in the spec + PUT mapping + scorecard results.json
     for method, path, _, model in S.ENDPOINTS:
         assert EXAMPLES[(method, path)] is not None
         model.model_validate(EXAMPLES[(method, path)])

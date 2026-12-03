@@ -28,7 +28,14 @@ ROOT = HERE.parent
 PRIORS_PATH = ROOT / "config" / "generator_priors.yaml"
 SPLITS = {"dev": 1, "test": 2}
 DEMO_SEED = 3
-SEASON_COMPONENTS = ["back_to_school", "summer_dip", "easter", "halloween", "thanksgiving", "christmas"]
+SEASON_COMPONENTS = [
+    "back_to_school",
+    "summer_dip",
+    "easter",
+    "halloween",
+    "thanksgiving",
+    "christmas",
+]
 SEASON_SIGMA_DAYS = {
     "back_to_school": 14,
     "summer_dip": 21,
@@ -118,7 +125,9 @@ class Event:
     dip_frac: float = 0.0
     cannib_frac: float = 0.0
     dip_wk: np.ndarray = None
-    cannib_by_victim: dict = field(default_factory=dict)  # victim series idx -> units applied
+    cannib_by_victim: dict = field(
+        default_factory=dict
+    )  # victim series idx -> units applied
 
 
 def draw_world(rng: np.random.Generator, P: dict):
@@ -193,13 +202,24 @@ def draw_world(rng: np.random.Generator, P: dict):
                 w = int(rng.integers(20, 90))
                 reg[w:] = np.round(reg[w:] * (1 + rng.uniform(*rpp["step_range"])), 2)
                 pst.append(w)
-                if rng.random() < rpp["share_with_second_step"] / rpp["share_with_step"]:
+                if (
+                    rng.random()
+                    < rpp["share_with_second_step"] / rpp["share_with_step"]
+                ):
                     w2 = int(rng.integers(w + 10, 100)) if w + 10 < 100 else None
                     if w2:
-                        reg[w2:] = np.round(reg[w2:] * (1 + rng.uniform(*rpp["step_range"])), 2)
+                        reg[w2:] = np.round(
+                            reg[w2:] * (1 + rng.uniform(*rpp["step_range"])), 2
+                        )
                         pst.append(w2)
             e = float(rng.uniform(*sp["elasticity_range"]))
-            base = P["base_units"] * sp["scale"] * prod["_pop"] * ret["size"] * math.exp(rng.normal(0, 0.15))
+            base = (
+                P["base_units"]
+                * sp["scale"]
+                * prod["_pop"]
+                * ret["size"]
+                * math.exp(rng.normal(0, 0.15))
+            )
             trend = float(rng.normal(*P["trend_annual"]))
             s = Series(
                 len(series_list),
@@ -216,7 +236,13 @@ def draw_world(rng: np.random.Generator, P: dict):
                 float(rng.uniform(*P["noise_sigma_range"])),
             )
             t = np.arange(n_weeks)
-            s.baseline = base * np.exp(trend * t / 52.0) * sp["seas"] * (acv / acv[0]) * (reg / reg[0]) ** e
+            s.baseline = (
+                base
+                * np.exp(trend * t / 52.0)
+                * sp["seas"]
+                * (acv / acv[0])
+                * (reg / reg[0]) ** e
+            )
             series_list.append(s)
     return weeks, products, retailers, tactics, sub_params, series_list
 
@@ -233,7 +259,9 @@ def place_events(rng, P, weeks, retailers, tactics, series_list):
     for _attempt in range(50):
         target = int(rng.integers(lo, hi + 1))
         rw = {r["name"]: r["promo_weight"] for r in retailers}
-        w = np.array([rw[s.retailer] * math.exp(rng.normal(0, 0.5)) for s in series_list])
+        w = np.array(
+            [rw[s.retailer] * math.exp(rng.normal(0, 0.5)) for s in series_list]
+        )
         counts = np.minimum(rng.multinomial(target, w / w.sum()), E["max_per_series"])
         tnames = list(tactics)
         usage = np.array([tactics[t]["usage"] for t in tnames])
@@ -253,7 +281,11 @@ def place_events(rng, P, weeks, retailers, tactics, series_list):
                     if placed and rng.random() < 0.30:
                         start = max(e for _, e in placed) + E["min_gap_weeks"]
                     else:
-                        start = int(rng.integers(E["first_start_week"], E["last_end_week"] - dur + 2))
+                        start = int(
+                            rng.integers(
+                                E["first_start_week"], E["last_end_week"] - dur + 2
+                            )
+                        )
                     end = start + dur - 1
                     if end > E["last_end_week"] or start < E["first_start_week"]:
                         continue
@@ -316,10 +348,14 @@ def place_events(rng, P, weeks, retailers, tactics, series_list):
     raise RuntimeError("could not place a valid number of events")
 
 
-def apply_effects(rng, P, tactics, retailers, sub_params, products, series_list, events, n_weeks):
+def apply_effects(
+    rng, P, tactics, retailers, sub_params, products, series_list, events, n_weeks
+):
     E = P["events"]
     ret_mult = {r["name"]: r["lift_mult"] for r in retailers}
-    sku_mult = {p["sku"]: float(math.exp(rng.normal(0, E["sku_mult_sigma"]))) for p in products}
+    sku_mult = {
+        p["sku"]: float(math.exp(rng.normal(0, E["sku_mult_sigma"]))) for p in products
+    }
     shape = E["week_shape"]
     n = len(series_list)
     gross = np.zeros((n, n_weeks))
@@ -348,7 +384,11 @@ def apply_effects(rng, P, tactics, retailers, sub_params, products, series_list,
         gross[s.idx, ev.start : ev.end + 1] += ev.gross_wk
     for ev in events:  # post-promo dip
         s = ev.series
-        d = 0.0 if rng.random() < E["dip"]["share_zero"] else float(rng.uniform(*E["dip"]["range"]))
+        d = (
+            0.0
+            if rng.random() < E["dip"]["share_zero"]
+            else float(rng.uniform(*E["dip"]["range"]))
+        )
         ev.dip_frac = d
         ev.dip_wk = np.zeros(2)
         total = d * ev.gross_wk.sum()
@@ -396,7 +436,9 @@ def apply_effects(rng, P, tactics, retailers, sub_params, products, series_list,
 
 
 # --------------------------------------------------------------------------- tables
-def build_clean_tables(weeks, products, series_list, events, units, promo, tactics_priors, P):
+def build_clean_tables(
+    weeks, products, series_list, events, units, promo, tactics_priors, P
+):
     sales_rows = []
     disc_by = {}
     for ev in events:
@@ -434,7 +476,9 @@ def build_clean_tables(weeks, products, series_list, events, units, promo, tacti
             }
         )
     promo_rows.sort(key=lambda r: (r["start_date"], r["event_code"]))
-    prod_rows = [{k: v for k, v in p.items() if not k.startswith("_")} for p in products]
+    prod_rows = [
+        {k: v for k, v in p.items() if not k.startswith("_")} for p in products
+    ]
     return sales_rows, promo_rows, prod_rows
 
 
@@ -452,7 +496,11 @@ def build_truth(weeks, products, series_list, events, base, gross, dip, cann, pr
         promo_units = base_units + g
         spend = ev.discount * promo_units + ev.fee
         m_own = margin[s.sku]
-        inc = g * m_own - sum(u * margin[idx_sku[v]] for v, u in ev.cannib_by_victim.items()) - d * m_own
+        inc = (
+            g * m_own
+            - sum(u * margin[idx_sku[v]] for v, u in ev.cannib_by_victim.items())
+            - d * m_own
+        )
         roi = (inc - spend) / spend if spend > 0 else float("nan")
         verdict = (
             "Strong"
@@ -535,12 +583,25 @@ ISSUE_DESC = {
 }
 
 
-def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows, promo_rows, prod_rows):
+def plant_issues(
+    rng,
+    P,
+    weeks,
+    products,
+    series_list,
+    events,
+    promo,
+    sales_rows,
+    promo_rows,
+    prod_rows,
+):
     n_weeks = len(weeks)
     plan = P["issues_plan"]
     issues: list[dict] = []
     skus = [p["sku"] for p in products]
-    sales_idx = {(r["sku"], r["retailer"], r["week_ending"]): i for i, r in enumerate(sales_rows)}
+    sales_idx = {
+        (r["sku"], r["retailer"], r["week_ending"]): i for i, r in enumerate(sales_rows)
+    }
     near_event = np.zeros_like(promo)
     for ev in events:
         near_event[ev.series.idx, max(0, ev.start - 2) : ev.end + 4] = True
@@ -576,7 +637,9 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
     def loc(**kw):
         return ";".join(f"{k}={v}" for k, v in kw.items())
 
-    inserts: list[tuple[int, dict]] = []  # (index in clean list, row) inserted after that index
+    inserts: list[
+        tuple[int, dict]
+    ] = []  # (index in clean list, row) inserted after that index
     extras_sales, extras_promo, extras_prod = [], [], []
 
     # V1 duplicates: 2 exact, 1 conflicting
@@ -588,7 +651,13 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
         if j == plan["V1"] - 1:
             row["units"] = int(round(row["units"] * float(rng.uniform(0.93, 1.07)))) + 1
         inserts.append((i, row))
-        add("V1", "sales", loc(sku=s.sku, retailer=s.retailer, week_ending=key[2]), "units", "exclude_row")
+        add(
+            "V1",
+            "sales",
+            loc(sku=s.sku, retailer=s.retailer, week_ending=key[2]),
+            "units",
+            "exclude_row",
+        )
     # V2 bad dates as extra rows
     bad_dates = ["2023-02-30", "", "2024-13-07"]
     for j in range(plan["V2"]):
@@ -599,7 +668,11 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
         add(
             "V2",
             "sales",
-            loc(sku=s.sku, retailer=s.retailer, week_ending=row["week_ending"] or "(blank)"),
+            loc(
+                sku=s.sku,
+                retailer=s.retailer,
+                week_ending=row["week_ending"] or "(blank)",
+            ),
             "week_ending",
             "exclude_row",
         )
@@ -622,7 +695,11 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
             add(
                 "V3",
                 "sales",
-                loc(sku=row["sku"], retailer=row["retailer"], week_ending=row["week_ending"]),
+                loc(
+                    sku=row["sku"],
+                    retailer=row["retailer"],
+                    week_ending=row["week_ending"],
+                ),
                 "sku",
                 "exclude_row",
             )
@@ -642,7 +719,11 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
     for j in range(plan["V5"]):
         s, t = pick_week()
         i = sales_idx[(s.sku, s.retailer, weeks[t].isoformat())]
-        sales_rows[i]["avg_price"] = [None, 0.0, round(sales_rows[i]["avg_price"] * 10, 2)][j % 3]
+        sales_rows[i]["avg_price"] = [
+            None,
+            0.0,
+            round(sales_rows[i]["avg_price"] * 10, 2),
+        ][j % 3]
         add(
             "V5",
             "sales",
@@ -656,11 +737,18 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
         s, t = pick_week(width=width)
         for x in range(t, t + width):
             i = sales_idx[(s.sku, s.retailer, weeks[x].isoformat())]
-            sales_rows[i]["units"] = int(sales_rows[i]["units"] * float(rng.uniform(0.0, 0.06)))
+            sales_rows[i]["units"] = int(
+                sales_rows[i]["units"] * float(rng.uniform(0.0, 0.06))
+            )
         add(
             "V6",
             "sales",
-            loc(sku=s.sku, retailer=s.retailer, week_ending=weeks[t].isoformat(), weeks=width),
+            loc(
+                sku=s.sku,
+                retailer=s.retailer,
+                week_ending=weeks[t].isoformat(),
+                weeks=width,
+            ),
             "units",
             "flag_only",
             n=width,
@@ -683,7 +771,10 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
     cand = [
         r
         for r in promo_rows
-        if (date.fromisoformat(r["end_date"]) - date.fromisoformat(r["start_date"])).days >= 6
+        if (
+            date.fromisoformat(r["end_date"]) - date.fromisoformat(r["start_date"])
+        ).days
+        >= 6
     ]
     chosen = list(rng.choice(len(cand), size=plan["V8"] + plan["V11"], replace=False))
     for k in range(plan["V8"]):
@@ -729,7 +820,14 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
                 "fixed_fee": 0.0,
             }
         )
-        add("V9", "promotions", loc(event_code=code), "start_date", "exclude_row", affected=[e.code])
+        add(
+            "V9",
+            "promotions",
+            loc(event_code=code),
+            "start_date",
+            "exclude_row",
+            affected=[e.code],
+        )
 
     def free_window(width=1):
         s, t = pick_week(width=width)
@@ -739,7 +837,11 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
     for j in range(plan["V10"]):
         s, t = free_window()
         code = _new_code(rng, ev_by_code, extras_promo)
-        bad = -round(float(s.reg[t]) * 0.1, 2) if j == 0 else round(float(s.reg[t]) * 1.4, 2)
+        bad = (
+            -round(float(s.reg[t]) * 0.1, 2)
+            if j == 0
+            else round(float(s.reg[t]) * 1.4, 2)
+        )
         extras_promo.append(
             {
                 "event_code": code,
@@ -752,7 +854,13 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
                 "fixed_fee": 0.0,
             }
         )
-        add("V10", "promotions", loc(event_code=code), "discount_per_unit", "exclude_row")
+        add(
+            "V10",
+            "promotions",
+            loc(event_code=code),
+            "discount_per_unit",
+            "exclude_row",
+        )
     # V3 (promotion with unknown sku)
     s, t = free_window()
     code = _new_code(rng, ev_by_code, extras_promo)
@@ -783,7 +891,13 @@ def plant_issues(rng, P, weeks, products, series_list, events, promo, sales_rows
             "unit_cogs": round(lp * 1.1, 2) if j == 0 else round(lp * 0.5, 2),
         }
         extras_prod.append(row)
-        add("V12", "products", loc(sku=usku), "unit_cogs" if j == 0 else "list_price", "exclude_row")
+        add(
+            "V12",
+            "products",
+            loc(sku=usku),
+            "unit_cogs" if j == 0 else "list_price",
+            "exclude_row",
+        )
 
     # ---- assemble sales rows: remove deleted, insert duplicates after originals, scatter extras
     ins_after: dict[int, list] = {}
@@ -821,7 +935,15 @@ def write_split(name: str, seed: int, out_root: Path, P: dict) -> dict:
     weeks, products, retailers, tactics, sub_params, series_list = draw_world(rng, P)
     events = place_events(rng, P, weeks, retailers, tactics, series_list)
     base, gross, dip, cann, promo, units = apply_effects(
-        rng, P, tactics, retailers, sub_params, products, series_list, events, len(weeks)
+        rng,
+        P,
+        tactics,
+        retailers,
+        sub_params,
+        products,
+        series_list,
+        events,
+        len(weeks),
     )
     sales_rows, promo_rows, prod_rows = build_clean_tables(
         weeks, products, series_list, events, units, promo, tactics, P
@@ -830,13 +952,23 @@ def write_split(name: str, seed: int, out_root: Path, P: dict) -> dict:
         weeks, products, series_list, events, base, gross, dip, cann, promo, P
     )
     sales_out, promo_out, prod_out, issues = plant_issues(
-        rng, P, weeks, products, series_list, events, promo, sales_rows, promo_rows, prod_rows
+        rng,
+        P,
+        weeks,
+        products,
+        series_list,
+        events,
+        promo,
+        sales_rows,
+        promo_rows,
+        prod_rows,
     )
 
     d = out_root / name
     (d / "truth").mkdir(parents=True, exist_ok=True)
     sales_df = pd.DataFrame(
-        sales_out, columns=["week_ending", "sku", "retailer", "units", "avg_price", "acv"]
+        sales_out,
+        columns=["week_ending", "sku", "retailer", "units", "avg_price", "acv"],
     )
     promo_df = pd.DataFrame(
         promo_out,
@@ -852,7 +984,15 @@ def write_split(name: str, seed: int, out_root: Path, P: dict) -> dict:
         ],
     )
     prod_df = pd.DataFrame(
-        prod_out, columns=["sku", "product_name", "subcategory", "pack_size", "list_price", "unit_cogs"]
+        prod_out,
+        columns=[
+            "sku",
+            "product_name",
+            "subcategory",
+            "pack_size",
+            "list_price",
+            "unit_cogs",
+        ],
     )
     sales_df.to_csv(d / "sales.csv", index=False)
     promo_df.to_csv(d / "promotions.csv", index=False)
@@ -886,23 +1026,45 @@ def write_split(name: str, seed: int, out_root: Path, P: dict) -> dict:
         "n_events": len(ev_truth),
         "events_by_tactic": ev_by["tactic"].value_counts().to_dict(),
         "events_by_verdict": ev_by["verdict"].value_counts().to_dict(),
-        "events_dip_ge_25pct_of_gross": int((ev_by["dip_share_of_gross"] >= 0.25).sum()),
-        "events_cannibal_ge_30pct_of_gross": int((ev_by["cannibal_share_of_gross"] >= 0.30).sum()),
-        "events_with_zero_cannibalization": int((ev_by["cannibalized_units"] == 0).sum()),
+        "events_dip_ge_25pct_of_gross": int(
+            (ev_by["dip_share_of_gross"] >= 0.25).sum()
+        ),
+        "events_cannibal_ge_30pct_of_gross": int(
+            (ev_by["cannibal_share_of_gross"] >= 0.30).sum()
+        ),
+        "events_with_zero_cannibalization": int(
+            (ev_by["cannibalized_units"] == 0).sum()
+        ),
         "events_with_zero_dip": int((ev_by["post_promo_dip_units"] == 0).sum()),
         "events_less_than_4_weeks_apart": int(sum(1 for g in gaps if g < 4)),
         "cannibal_pairs": len(cann_truth),
         "series_with_acv_step": int(sum(1 for s in series_list if s.acv_steps)),
-        "series_with_regular_price_step": int(sum(1 for s in series_list if s.price_steps)),
+        "series_with_regular_price_step": int(
+            sum(1 for s in series_list if s.price_steps)
+        ),
         "issues_by_code": issues["code"].value_counts().sort_index().to_dict(),
         "n_issues": len(issues),
         "events_touched_by_issue": int(
-            len({c for v in issues["affected_event_codes"] for c in str(v).split(";") if c and c != "nan"})
+            len(
+                {
+                    c
+                    for v in issues["affected_event_codes"]
+                    for c in str(v).split(";")
+                    if c and c != "nan"
+                }
+            )
         ),
         "parameter_draws": {
-            "tactic_base_lift": {k: round(v["base_lift"], 4) for k, v in tactics.items()},
-            "retailer_lift_mult": {r["name"]: round(r["lift_mult"], 4) for r in retailers},
-            "season_amp": {k: {a: round(b, 4) for a, b in v["amps"].items()} for k, v in sub_params.items()},
+            "tactic_base_lift": {
+                k: round(v["base_lift"], 4) for k, v in tactics.items()
+            },
+            "retailer_lift_mult": {
+                r["name"]: round(r["lift_mult"], 4) for r in retailers
+            },
+            "season_amp": {
+                k: {a: round(b, 4) for a, b in v["amps"].items()}
+                for k, v in sub_params.items()
+            },
         },
     }
     with open(d / "truth" / "planted_summary.json", "w") as fh:
@@ -916,19 +1078,33 @@ def write_demo(out_root: Path, P: dict) -> None:
     weeks, products, retailers, tactics, sub_params, series_list = draw_world(rng, P)
     events = place_events(rng, P, weeks, retailers, tactics, series_list)
     base, gross, dip, cann, promo, units = apply_effects(
-        rng, P, tactics, retailers, sub_params, products, series_list, events, len(weeks)
+        rng,
+        P,
+        tactics,
+        retailers,
+        sub_params,
+        products,
+        series_list,
+        events,
+        len(weeks),
     )
     sales_rows, promo_rows, prod_rows = build_clean_tables(
         weeks, products, series_list, events, units, promo, tactics, P
     )
     keep_skus, seen = [], {}
     for p in products:
-        if seen.get(p["subcategory"], 0) < (2 if p["subcategory"] in ("Fruit Snacks", "Granola Bars") else 1):
+        if seen.get(p["subcategory"], 0) < (
+            2 if p["subcategory"] in ("Fruit Snacks", "Granola Bars") else 1
+        ):
             keep_skus.append(p["sku"])
             seen[p["subcategory"]] = seen.get(p["subcategory"], 0) + 1
     keep_ret = {"Mass A", "Grocery B"}
-    sales = [r for r in sales_rows if r["sku"] in keep_skus and r["retailer"] in keep_ret]
-    promos = [r for r in promo_rows if r["sku"] in keep_skus and r["retailer"] in keep_ret]
+    sales = [
+        r for r in sales_rows if r["sku"] in keep_skus and r["retailer"] in keep_ret
+    ]
+    promos = [
+        r for r in promo_rows if r["sku"] in keep_skus and r["retailer"] in keep_ret
+    ]
     prods = [r for r in prod_rows if r["sku"] in keep_skus]
     dup = dict(sales[40])
     sales.insert(41, dup)  # duplicate row
@@ -1008,12 +1184,22 @@ def write_planted_cases(out_root: Path, summaries: dict) -> None:
             f"{dev['sales_rows_clean']} -> {dev['sales_rows_in_file']}",
             f"{test['sales_rows_clean']} -> {test['sales_rows_in_file']}",
         ),
-        ("Promotion rows in file", dev["promo_rows_in_file"], test["promo_rows_in_file"]),
+        (
+            "Promotion rows in file",
+            dev["promo_rows_in_file"],
+            test["promo_rows_in_file"],
+        ),
         ("Planted events (truth)", dev["n_events"], test["n_events"]),
     ]
     for k, _label in [("events_by_tactic", "events"), ("events_by_verdict", "events")]:
         for key in sorted(set(dev[k]) | set(test[k])):
-            rows.append((f"{k.replace('_', ' ')}: {key}", dev[k].get(key, 0), test[k].get(key, 0)))
+            rows.append(
+                (
+                    f"{k.replace('_', ' ')}: {key}",
+                    dev[k].get(key, 0),
+                    test[k].get(key, 0),
+                )
+            )
     for k in [
         "events_dip_ge_25pct_of_gross",
         "events_cannibal_ge_30pct_of_gross",
@@ -1025,9 +1211,16 @@ def write_planted_cases(out_root: Path, summaries: dict) -> None:
         "series_with_regular_price_step",
     ]:
         rows.append((k.replace("_", " "), dev[k], test[k]))
-    for code in sorted(set(dev["issues_by_code"]) | set(test["issues_by_code"]), key=lambda c: int(c[1:])):
+    for code in sorted(
+        set(dev["issues_by_code"]) | set(test["issues_by_code"]),
+        key=lambda c: int(c[1:]),
+    ):
         rows.append(
-            (f"data issue {code}", dev["issues_by_code"].get(code, 0), test["issues_by_code"].get(code, 0))
+            (
+                f"data issue {code}",
+                dev["issues_by_code"].get(code, 0),
+                test["issues_by_code"].get(code, 0),
+            )
         )
     rows.append(("data issues total", dev["n_issues"], test["n_issues"]))
     lines = [
@@ -1052,7 +1245,18 @@ def main(argv=None):
     write_demo(out, P)
     write_planted_cases(out, summaries)
     for n, s in summaries.items():
-        print(n, {k: s[k] for k in ("n_events", "events_by_verdict", "n_issues", "sales_rows_in_file")})
+        print(
+            n,
+            {
+                k: s[k]
+                for k in (
+                    "n_events",
+                    "events_by_verdict",
+                    "n_issues",
+                    "sales_rows_in_file",
+                )
+            },
+        )
 
 
 if __name__ == "__main__":

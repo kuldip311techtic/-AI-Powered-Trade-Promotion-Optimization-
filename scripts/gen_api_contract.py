@@ -36,7 +36,7 @@ HEADER = (
     "`unit` is one of `usd`, `pct`, `units`, `ratio`, `count`, `weeks`.\n"
     "  `pct` values are already percentages (80.0 = 80.0%). "
     "`ratio` values are raw ratios (ROI -0.179 = -17.9%); the UI formats them.\n"
-    "- `fact_id` resolves through `GET /api/runs/{run_id}/facts/{fact_id}` to the \"show the math\" view. "
+    '- `fact_id` resolves through `GET /api/runs/{run_id}/facts/{fact_id}` to the "show the math" view. '
     "Fact id patterns:\n"
     "  `evt:{event_code}:{metric}` · `evt:{event_code}:cannibal:{victim_sku}` · "
     "`tactic:{subcategory}:{tactic}:{depth_band}:{lift|roi}` · `portfolio:{metric}` · "
@@ -58,7 +58,9 @@ def render() -> str:
         parts.append(f"| {i} | {method} | `{path}` | `{model.__name__}` |")
     parts.append("")
     for i, (method, path, summary, model) in enumerate(ENDPOINTS, 1):
-        parts.append(f"## {i}. {method} {path}\n\n{summary}. Response model: `{model.__name__}`.\n")
+        parts.append(
+            f"## {i}. {method} {path}\n\n{summary}. Response model: `{model.__name__}`.\n"
+        )
         if method == "PUT":
             parts.append(
                 'Request body: `{"mapping": {"sales": {"week_ending": "Week Ending Date", ...}, '
@@ -66,7 +68,9 @@ def render() -> str:
             )
         if method == "POST" and path == "/api/runs":
             parts.append('Request body: `{"dataset_id": "<uuid>"}`\n')
-        parts.append("```json\n" + json.dumps(EXAMPLES[(method, path)], indent=2) + "\n```\n")
+        parts.append(
+            "```json\n" + json.dumps(EXAMPLES[(method, path)], indent=2) + "\n```\n"
+        )
     return "\n".join(parts)
 
 

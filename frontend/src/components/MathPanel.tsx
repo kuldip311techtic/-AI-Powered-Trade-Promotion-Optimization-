@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
-import { formatValue } from "../lib/format";
+import { NA, NA_ROI_REASON, formatValue } from "../lib/format";
 import { useAsync, type AsyncState } from "../lib/useAsync";
 import type { FactInput, FactMath, Metric, Unit } from "../types";
 import { ErrorState, Skeleton } from "./States";
@@ -56,9 +56,18 @@ export function useMath(): MathCtx {
 }
 
 // ---------- Num: any number with a fact id as a button that opens show-the-math ----------
-export function FactNum({ factId, label, value, unit, className = "" }: { factId: string; label: string; value: number; unit: Unit; className?: string }) {
+export function FactNum({ factId, label, value, unit, className = "", naReason }: {
+  factId: string; label: string; value: number | null; unit: Unit; className?: string;
+  /** why the number is missing (shown as a tooltip when value is null) */
+  naReason?: string;
+}) {
   const { open } = useMath();
   const text = formatValue(value, unit);
+  // A missing number is plain text, never a math button: there is nothing to show the math for.
+  if (value == null || Number.isNaN(value)) {
+    const why = naReason ?? (unit === "ratio" ? NA_ROI_REASON : "not available for this data");
+    return <span className={`na ${className}`} title={`${label}: ${why}`} aria-label={`${label}: ${NA} (${why})`}>{NA}</span>;
+  }
   return (
     <button
       type="button"
@@ -78,8 +87,8 @@ export function FactNum({ factId, label, value, unit, className = "" }: { factId
 }
 
 /** A Metric from the API. */
-export function Num({ metric, className = "" }: { metric: Metric; className?: string }) {
-  return <FactNum factId={metric.fact_id} label={metric.label} value={metric.value} unit={metric.unit} className={className} />;
+export function Num({ metric, className = "", naReason }: { metric: Metric; className?: string; naReason?: string }) {
+  return <FactNum factId={metric.fact_id} label={metric.label} value={metric.value} unit={metric.unit} className={className} naReason={naReason} />;
 }
 
 /** A chip that opens a fact by id (evidence links). */
