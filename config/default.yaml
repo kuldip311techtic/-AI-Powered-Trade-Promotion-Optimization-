@@ -255,7 +255,9 @@ scorecard:
     extra_allowed_words: [unknown, try, add, top, best, worst, weakest, check, compare, ranked, ranks, lean, leaning,
       expand, revisit, build, apply, start, pilot, double, concentrate, rely, lead, leading, put, make, give, look,
       take, push, repeat, rerun, retest, explore, collect, gather, confirm, validate, fix, fill, skip, favor, favour,
-      broaden, narrow, extend, trial, trials, again, group, groups, grouping, groupings, depth, band, bands]
+      broaden, narrow, extend, trial, trials, again, group, groups, grouping, groupings, depth, band, bands,
+      tighten, shift, reduce, cut, trim, limit, drop, focus, test, scale, prioritise, prioritize, shorten, keep, stop,
+      avoid, rebalance, hold, use, consider, review, increase, lower, raise, reallocate, move, reserve, concentrate]
     try_next: [2, 3]
     forecast_phrases: [forecast, forecasts, predict, predicts, projected, projection, will deliver, will generate, will increase, will drive, expected to, is likely to, are likely to, next quarter, next year, going forward]
     causal_verbs: [drove, drives, drive, driving, led to, leads to, resulted in, results in, caused, causes, because of, thanks to]

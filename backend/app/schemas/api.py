@@ -215,7 +215,7 @@ class EventDetail(BaseModel):
 class TacticCell(BaseModel):
     subcategory: str
     tactic: str
-    depth_band: Literal["<=15%", "16-25%", ">25%"]
+    depth_band: str  # a band label from config, or "n/a" when the promotion has no known depth
     n_events: int
     avg_lift_pct: Metric
     avg_roi: Metric
@@ -233,7 +233,7 @@ class ShortlistRow(BaseModel):
     sku: str
     retailer: str
     tactic: str
-    depth_band: Literal["<=15%", "16-25%", ">25%"]
+    depth_band: str  # a band label from config, or "n/a" when the promotion has no known depth
     n_events: int
     avg_roi: Metric
     roi_min: Metric
